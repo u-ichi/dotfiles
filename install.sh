@@ -157,12 +157,18 @@ sync_vscode_extensions() {
 # console_user_server を明示再起動して確実に再読み込みさせる。
 # 参考: https://karabiner-elements.pqrs.org/docs/manual/misc/configuration-file-path/
 reload_karabiner() {
-  if ! pgrep -qf karabiner_console_user_server; then
+  local label=""
+  # Karabiner-Elements v17 以降はプロセス名・LaunchAgent 名が変わっているため新旧両対応にする
+  if pgrep -qf 'Karabiner-Console-User-Server'; then
+    label="org.pqrs.service.agent.Karabiner-Console-User-Server-v3"
+  elif pgrep -qf 'karabiner_console_user_server'; then
+    label="org.pqrs.service.agent.karabiner_console_user_server"
+  else
     echo "スキップ: Karabiner 未起動 (次回 Karabiner 起動時に反映)"
     return 0
   fi
-  echo "再読込:   Karabiner console_user_server を再起動"
-  launchctl kickstart -k "gui/$(id -u)/org.pqrs.service.agent.karabiner_console_user_server" 2>/dev/null \
+  echo "再読込:   Karabiner ($label) を再起動"
+  launchctl kickstart -k "gui/$(id -u)/$label" 2>/dev/null \
     || echo "  警告: 再起動に失敗。Karabiner-Elements を手動で再起動してください"
 }
 
@@ -315,6 +321,13 @@ if [ "$MODE" = "karabiner" ]; then
   exit 0
 fi
 
+if [ "$MODE" = "defaults" ]; then
+  echo "=== macOS defaults 設定同期 ==="
+  apply_defaults
+  echo "完了しました"
+  exit 0
+fi
+
 if [ "$MODE" = "docker" ]; then
   echo "=== Docker 設定同期 ==="
   ensure_docker_autostart
@@ -340,7 +353,7 @@ fi
 
 if [ "$MODE" != "all" ]; then
   echo "エラー: 未知の MODE です: $MODE"
-  echo "利用可能: all, sudo, brew, antigravity, orca, herdr, gws, python, node, npm, backlog, playwright, vscode, fish, karabiner, docker, maintenance, spotlight"
+  echo "利用可能: all, sudo, brew, antigravity, orca, herdr, gws, python, node, npm, backlog, playwright, vscode, fish, karabiner, defaults, docker, maintenance, spotlight"
   exit 1
 fi
 

@@ -207,6 +207,31 @@
                                 "type": "basic"
                             }
                         ]
+                    },
+                    {
+                        "description": "画面共有の制御モード中でもローカルで範囲指定スクリーンショット（クリップボードへコピー）を使えるよう、Cmd+Shift+4 を Ctrl+Opt+Cmd+4 へ変換する",
+                        "manipulators": [
+                            {
+                                "from": {
+                                    "key_code": "4",
+                                    "modifiers": {
+                                        "mandatory": ["command", "shift"],
+                                        "optional": ["caps_lock"]
+                                    }
+                                },
+                                "to": [
+                                    {
+                                        "key_code": "4",
+                                        "modifiers": [
+                                            "left_control",
+                                            "left_option",
+                                            "left_command"
+                                        ]
+                                    }
+                                ],
+                                "type": "basic"
+                            }
+                        ]
                     }
                 ]
             },

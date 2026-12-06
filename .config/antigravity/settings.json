@@ -2,5 +2,32 @@
   "useG1Credits": false,
   "enableTelemetry": false,
   "enableTerminalSandbox": true,
-  "toolPermission": "request-review"
+  "toolPermission": "proceed-in-sandbox",
+  "agentMode": "accept-edits",
+  "permissions": {
+    "allow": [
+      "read_file(~/.config/git/config.local)",
+      "command(regex:git (status|diff|log|show|rev-parse))",
+      "command(regex:git -C .+ (status|diff|log|show|rev-parse))",
+      "command(shellcheck)",
+      "command(plutil -lint)",
+      "command(plutil -p)"
+    ],
+    "ask": [
+      "command(git commit)",
+      "command(regex:git -C .+ commit)",
+      "command(git push)",
+      "command(regex:git -C .+ push)",
+      "command(gh pr create)",
+      "command(rm)"
+    ],
+    "deny": [
+      "command(rm -rf)",
+      "command(rm -fr)",
+      "command(sudo)",
+      "command(git push --force)",
+      "command(git push -f)",
+      "command(regex:git -C .+ push (--force|-f))"
+    ]
+  }
 }

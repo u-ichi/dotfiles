@@ -60,8 +60,8 @@ agy
 Orca ではエージェント一覧の `Antigravity`（起動コマンド `agy`）を使う。
 CLI に `Google AI Pro` と表示されることと、`/usage` で利用枠を確認する。
 
-追加クレジット消費とデータ収集はオフ、Sandbox Mode はオン、ツールの承認方式は `request-review` として管理する。
-初期設定を終えた後に `/settings` を開き、`Use AI Credits` と `Enable Telemetry` がともに `off`、`Sandbox Mode` が `on`、`Tool Permission` が `request-review` であることを確認する。
+追加クレジット消費とデータ収集はオフ、Sandbox Mode はオン、ツールの承認方式は `proceed-in-sandbox`、既定エージェントモードは `accept-edits` として管理し、`permissions`（`allow` / `ask` / `deny`）は既存の個別許可を保持したまま和集合マージする。
+初期設定を終えた後に `/settings` を開き、`Use AI Credits` と `Enable Telemetry` がともに `off`、`Sandbox Mode` が `on`、`Tool Permission` が `proceed-in-sandbox` であることを確認する。
 設定を再適用する場合は CLI を終了して `./install.sh antigravity` を実行し、再起動する。
 管理ファイルにはメールアドレスや認証情報を保存しない。
 管理元と適用先は[アーキテクチャ資料](docs/architecture.md#antigravity-cli-の設定同期)を参照。

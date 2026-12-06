@@ -89,7 +89,7 @@ dotfiles 側では扱わない。詳細は claude.codex の `install.sh` と `do
 
 | スクリプト | 役割 |
 |-----------|------|
-| `install.sh` | 初回セットアップと日常更新の単一エントリポイント。Brewfile 適用 / 更新、設定ファイルコピー、Git ローカル設定の対話的入力、AWS 設定の再展開、Claude Code / Herdr / Herdr plugin / mkcert / Fisher / Terraform / Node.js 版 (mise) / npm / Backlog.md / Playwright browser binary / Python tools の同期、macOS defaults と Spotlight 除外の適用を行う。日次メンテナンス LaunchAgent は停止中のため、引数なしでは登録せず `maintenance` MODE だけで登録する。第 1 引数で MODE (`brew` / `antigravity` / `orca` / `herdr` / `gws` / `python` / `node` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `docker` / `maintenance` / `spotlight`) を指定するとそのモジュールだけ再実行する |
+| `install.sh` | 初回セットアップと日常更新の単一エントリポイント。Brewfile 適用 / 更新、設定ファイルコピー、Git ローカル設定の対話的入力、AWS 設定の再展開、Claude Code / Herdr / Herdr plugin / mkcert / Fisher / Terraform / Node.js 版 (mise) / npm / Backlog.md / Playwright browser binary / Python tools の同期、macOS defaults と Spotlight 除外の適用を行う。日次メンテナンス LaunchAgent は停止中のため、引数なしでは登録せず `maintenance` MODE だけで登録する。第 1 引数で MODE (`brew` / `antigravity` / `orca` / `herdr` / `gws` / `python` / `node` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `spotlight`) を指定するとそのモジュールだけ再実行する |
 | `lib/backlog.sh` | Backlog.md の公式 `origin` を確認し、通常は `origin/main` を取得してビルドする。managed manifest がある場合は指定した base commit を一時展開し、管理済み patch を順番に適用してビルドする |
 | `lib/antigravity.sh` | Brewfile から Antigravity CLI だけを導入し、管理する設定項目を利用者の設定へ反映する |
 | `lib/herdr.sh` | Herdr 本体の存在確認、Herdrfile の plugin 同期、Herdr 専用 mode の設定コピーを行う。版不一致は非破壊の警告として扱い、`all` では後続の dotfiles 同期を継続する |
@@ -115,17 +115,19 @@ dotfiles 側では扱わない。詳細は claude.codex の `install.sh` と `do
 Google アカウントへのログインは手動で行い、スクリプトでは実行しない。
 
 管理元は `.config/antigravity/settings.json`、適用先は `~/.gemini/antigravity-cli/settings.json`。
-管理元には次の4項目を置く。
+管理元には次の項目を置く。
 
-| 設定項目 | 管理値 | CLI の設定画面 |
-|----------|--------|----------------|
+| 設定項目 | 管理値 | CLI の設定画面 / 役割 |
+|----------|--------|-----------------------|
 | `useG1Credits` | `false` | `Use AI Credits: off`（利用枠超過時の追加クレジット消費を止める） |
 | `enableTelemetry` | `false` | `Enable Telemetry: off`（データ収集を止める） |
 | `enableTerminalSandbox` | `true` | `Sandbox Mode: on`（シェルコマンドの実行範囲を制限する） |
-| `toolPermission` | `"request-review"` | `Tool Permission: request-review`（ツール実行の承認を求める） |
+| `toolPermission` | `"proceed-in-sandbox"` | `Tool Permission: proceed-in-sandbox`（sandbox 内の安全なコマンドを自動実行し、sandbox 外は承認を求める） |
+| `agentMode` | `"accept-edits"` | ワークスペース／worktree 内のファイル編集を自動承認する既定モード（Orca からの `agy` 起動時にも反映） |
+| `permissions` | `allow` / `ask` / `deny` | `read_file(~/.config/git/config.local)` 等の最小許可と、`git commit` / `git push` / `rm -rf` 等の安全柵。`read_file(...)` / `write_file(...)` 先頭の `~/` は適用時に `$HOME/` へ展開する |
 
-同期処理は既存 JSON を読み、管理元のキーだけを更新して書き戻す。
-CLI が保存する他の設定を保持するため、`copy.conf` によるファイル全体の置き換えは使わない。
+同期処理は既存 JSON を読み、管理元のスカラー項目を更新するとともに `permissions` 配下の各配列を和集合マージして原子的に書き戻す。
+CLI が保存する他の設定や TUI で追加した個別の許可ルールを保持するため、`copy.conf` によるファイル全体の置き換えは使わない。
 認証情報は CLI 側で管理し、リポジトリには取り込まない。
 
 CLI 1.1.27 の初期設定と設定保存では、適用先から `useG1Credits` が省略される動作を確認している。
@@ -169,6 +171,8 @@ MODE を追加・変更する場合、認証情報や手動ログインなど re
 | `playwright` | `update_npm_globals` (Npmfile) の後に `ensure_playwright_chromium` で Codex headless browser 検証用 Chromium binary を導入 |
 | `vscode` | Visual Studio Code のユーザー設定をコピーし、`Vscodefile` の拡張を導入 |
 | `fish` | Fish 設定ファイルをコピーし、Fisher を導入または `fisher update` で `fish_plugins` を復元 |
+| `karabiner` | `.config/karabiner` を `~/.config/karabiner` へコピーし、差分があれば Karabiner の console user server（v17+ / 旧版両対応）を再起動 |
+| `defaults` | `lib/defaults.sh` の macOS `defaults` と `com.apple.symbolichotkeys`（ID 30/31）を冪等適用し、変更時は `activateSettings -u` で即時反映 |
 | `docker` | Docker Desktop AutoStart を有効化し、`docker-disk-maintenance` と LaunchAgent を同期 |
 | `maintenance` | `dotfiles-daily-maintenance` / `dotfiles-cleanup-local-disk` の配置、`~/.config/dotfiles-maintenance/env` テンプレート作成、日次 LaunchAgent 登録 |
 | `spotlight` | (1) `scripts/disable-spotlight-indexing.sh` を `$HOME/.local/bin/disable-spotlight-indexing` へコピー（索引停止の `apply` は配布のみで暗黙実行しない）(2) Google Drive 内の `Obsidian/u1memo` を検出し、`.git` / `.obsidian` / `Daily/attachments` に `.metadata_never_index` を冪等配置 |
