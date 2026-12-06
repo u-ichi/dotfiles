@@ -15,13 +15,51 @@ jobs:
       - name: ShellCheck
         run: |
           git ls-files -z '*.sh' | xargs -0 shellcheck -x
+          shellcheck -x hooks/pre-commit
 
-      # lint.sh 全体は plutil / tmux 等で ubuntu と差分があるため、
-      # Spotlight 配布・停止判定テストだけ最小配線する。
-      - name: Spotlight tests
+      - name: Setup plutil shim for Ubuntu tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/plutil" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          if [ "${1:-}" = "-lint" ] && [ "$#" -ge 2 ]; then
+            shift
+            python3 - "$@" <<'PY'
+          import plistlib
+          import sys
+
+          for path in sys.argv[1:]:
+              with open(path, "rb") as fh:
+                  plistlib.load(fh)
+          PY
+            exit 0
+          fi
+          echo "unsupported plutil arguments: $*" >&2
+          exit 2
+          EOF
+          chmod +x "$RUNNER_TEMP/bin/plutil"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Repo parity checks
+        run: bash lint.sh --parity-only
+
+      - name: tmux safety guard
+        run: bash scripts/check-tmux-safety.sh --all
+
+      - name: Python & unit tests
+        run: |
+          python3 scripts/test-orca-settings.py
+          python3 .config/herdr/test_reflow_clipboard.py
+
+      - name: Isolated shell tests
         run: |
           bash scripts/test-spotlight.sh
           bash scripts/test-disable-spotlight-indexing.sh
+          bash scripts/test-backlog.sh
+          bash scripts/test-herdr-plugin-sync.sh
+          bash scripts/test-maintenance.sh
+          bash scripts/test-drift-check.sh
 
       - name: Fish syntax check
         run: |

@@ -1,0 +1,7 @@
+# pnpm 11 設定 (camelCase 形式; 旧 rc の kebab-case は pnpm 11 で無視される)
+# 公開から 7 日 (10080 分) 未満のパッケージ版を既定で拒否する
+minimumReleaseAge: 10080
+# サブ依存での非標準ソース (git / tarball URL 等) を拒否する
+blockExoticSubdeps: true
+# 信頼レベル (provenance / trusted publisher) が下がる更新を拒否する
+trustPolicy: no-downgrade

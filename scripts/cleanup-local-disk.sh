@@ -4,7 +4,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEFAULT_REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
+# ~/.local/bin へコピーされて git 管理外から実行される場合もあるため失敗を許容する
+DEFAULT_REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
 
 APPLY=0
 VERBOSE=0
@@ -15,9 +16,17 @@ CLEAN_HOMEBREW=1
 
 HOME_ROOT="${DOTFILES_CLEANUP_HOME:-$HOME}"
 REPO_ROOT="${DOTFILES_CLEANUP_REPO_ROOT:-$DEFAULT_REPO_ROOT}"
-WORKSPACE_ROOT="${DOTFILES_CLEANUP_WORKSPACE_ROOT:-}"
-if [[ -z "$WORKSPACE_ROOT" ]]; then
-  WORKSPACE_ROOT="$(cd "$REPO_ROOT/../.." 2>/dev/null && pwd || printf '%s\n' "$HOME_ROOT/agent")"
+# WORKSPACE_ROOT は明示指定 (CLI / 環境変数) を優先し、未指定時は安全な $HOME_ROOT/agent を使う。
+# $REPO_ROOT/../.. のような相対遡上は dotfiles が ~/dotfiles にあると "/" に解決されるため使わない。
+WORKSPACE_ROOT_SET=0
+if [[ "${DOTFILES_CLEANUP_WORKSPACE_ROOT+x}" == "x" ]]; then
+  WORKSPACE_ROOT="$DOTFILES_CLEANUP_WORKSPACE_ROOT"
+  WORKSPACE_ROOT_SET=1
+elif [[ "${DOTFILES_WORKSPACE_ROOT+x}" == "x" ]]; then
+  WORKSPACE_ROOT="$DOTFILES_WORKSPACE_ROOT"
+  WORKSPACE_ROOT_SET=1
+else
+  WORKSPACE_ROOT=""
 fi
 
 usage() {
@@ -27,7 +36,7 @@ Usage: scripts/cleanup-local-disk.sh [--apply] [--repo-root PATH] [options]
 Options:
   --apply                 実際に整理する。指定しない場合は dry-run。
   --repo-root PATH        dotfiles repo root。
-  --workspace-root PATH   agent workspace root。既定は dotfiles repo の 2 階層上。
+  --workspace-root PATH   agent workspace root。環境変数 DOTFILES_CLEANUP_WORKSPACE_ROOT / DOTFILES_WORKSPACE_ROOT でも指定可能 (既定: $HOME/agent)。
   --no-crashpad           Codex Crashpad dump の整理をスキップする。
   --no-crude-backups      crude-morning-report の analysis-history backup 削除をスキップする。
   --no-terraform          aws-cliniconnect-terraform の .terraform 削除をスキップする。
@@ -53,6 +62,11 @@ die() {
 }
 
 run_or_print() {
+  if [[ "$WORKSPACE_ROOT_SET" -eq 0 ]]; then
+    WORKSPACE_ROOT="$HOME_ROOT/agent"
+  fi
+  validate_workspace_root "$WORKSPACE_ROOT"
+
   if [[ "$APPLY" -eq 1 ]]; then
     if [[ "$VERBOSE" -ne 0 ]]; then
       local arg
@@ -96,6 +110,11 @@ truncate_crashpad() {
   log "=== Codex Crashpad pending dumps ==="
   [[ -d "$pending" ]] || return 0
 
+  if [[ "$WORKSPACE_ROOT_SET" -eq 0 ]]; then
+    WORKSPACE_ROOT="$HOME_ROOT/agent"
+  fi
+  validate_workspace_root "$WORKSPACE_ROOT"
+
   if [[ "$APPLY" -eq 1 ]]; then
     print_size "$pending"
     find "$pending" -maxdepth 1 -type f -name '*.dmp' -size +0c -exec truncate -s 0 {} +
@@ -106,12 +125,37 @@ truncate_crashpad() {
   fi
 }
 
+validate_workspace_root() {
+  local raw="$1"
+  [[ -n "$raw" ]] || die "workspace_root が空です"
+
+  # 末尾スラッシュをすべて取り除いた結果が空ならルートディレクトリ (/) 扱いとして拒否する
+  local normalized="$raw"
+  while [[ "$normalized" == */ ]]; do
+    normalized="${normalized%/}"
+  done
+  if [[ -z "$normalized" ]]; then
+    die "workspace_root にルートディレクトリ (/) は指定できません"
+  fi
+
+  if [[ -d "$raw" ]]; then
+    local resolved
+    resolved="$(cd "$raw" && pwd -P)"
+    if [[ "$resolved" == "/" ]]; then
+      die "workspace_root にルートディレクトリ (/) は指定できません"
+    fi
+  fi
+}
+
 delete_crude_backups() {
   local state="$WORKSPACE_ROOT/projects/crude-morning-report/state"
   log
   log "=== crude-morning-report analysis history backups ==="
+  if [[ ! -d "$state" ]]; then
+    log "skip: directory not found ($state)"
+    return 0
+  fi
   print_size "$state"
-  [[ -d "$state" ]] || return 0
 
   local backups=()
   while IFS= read -r -d '' path; do
@@ -131,6 +175,10 @@ clean_terraform_caches() {
   local repo="$WORKSPACE_ROOT/projects/aws-cliniconnect-terraform"
   log
   log "=== aws-cliniconnect-terraform .terraform caches ==="
+  if [[ ! -d "$repo" ]]; then
+    log "skip: directory not found ($repo)"
+    return 0
+  fi
   print_size "$repo/environments"
   [[ -d "$repo/.git" ]] || {
     warn "git repo not found: $repo"
@@ -187,6 +235,7 @@ main() {
       --workspace-root)
         [[ $# -ge 2 ]] || die "--workspace-root requires PATH"
         WORKSPACE_ROOT="$2"
+        WORKSPACE_ROOT_SET=1
         shift
         ;;
       --no-crashpad)
@@ -214,6 +263,11 @@ main() {
     esac
     shift
   done
+
+  if [[ "$WORKSPACE_ROOT_SET" -eq 0 ]]; then
+    WORKSPACE_ROOT="$HOME_ROOT/agent"
+  fi
+  validate_workspace_root "$WORKSPACE_ROOT"
 
   if [[ "$APPLY" -eq 1 ]]; then
     log "mode=apply"

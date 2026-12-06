@@ -35,7 +35,7 @@ assert_spotlight_mode_call_site() {
     ' "$install_sh"
   )"
   [[ -n "$block" ]] || fail "spotlight mode ブロックを抽出できません: $install_sh"
-  printf '%s\n' "$block" | grep -Fq 'install_disable_spotlight_indexing' ||
+  grep -Fq 'install_disable_spotlight_indexing' <<< "$block" ||
     fail "spotlight mode ブロック内に install_disable_spotlight_indexing がありません"
 }
 
@@ -51,7 +51,7 @@ assert_all_spotlight_section_call_site() {
     ' "$install_sh"
   )"
   [[ -n "$block" ]] || fail "all フロー Spotlight 節を抽出できません: $install_sh"
-  printf '%s\n' "$block" | grep -Fq 'install_disable_spotlight_indexing' ||
+  grep -Fq 'install_disable_spotlight_indexing' <<< "$block" ||
     fail "all フロー Spotlight 節内に install_disable_spotlight_indexing がありません"
 }
 

@@ -7,98 +7,153 @@
 
 ```
 .
-├── install.sh                  # 初回セットアップ / 日常更新 (Brewfile + 設定ファイルコピー + brew/npm 更新)
-├── lint.sh                     # ShellCheck / fish / taplo / json チェック
-├── copy.conf                   # コピー定義 (ソース → コピー先の宣言)
-├── Herdrfile                   # Herdr plugin の source / version / commit 固定一覧
+├── install.sh                                  # 初回セットアップ / 日常更新 / 診断エントリポイント
+├── lint.sh                                     # ShellCheck / fish / taplo / json / 整合性チェックと自動テスト
+├── copy.conf                                   # コピー定義 (`# @group <name>` と ソース → コピー先の宣言)
+├── Herdrfile                                   # Herdr plugin の source / version / commit 固定一覧
 ├── scripts/
-│   ├── check-tmux-safety.sh    #   default tmux server を落とす unsafe command の検出
-│   ├── cleanup-local-disk.sh   #   再生成可能なローカル開発データの整理
-│   ├── daily-maintenance.sh    #   install.sh + cleanup + Slack 要約の日次実行
-│   ├── docker-disk-maintenance.sh # Docker Desktop の容量監視と安全側 prune
-│   └── test-herdr-plugin-sync.sh # Herdr plugin 同期の standalone 検証
+│   ├── apply-orca-settings.py                  #   Orca 設定ファイルの部分更新と `--check` 読み取り検査
+│   ├── check-tmux-safety.sh                    #   default tmux server を落とす unsafe command の検出
+│   ├── cleanup-local-disk.sh                   #   再生成可能なローカル開発データの整理
+│   ├── daily-maintenance.sh                    #   install.sh + cleanup + Slack 要約の日次実行
+│   ├── disable-spotlight-indexing.sh           #   Spotlight 索引停止ユーティリティ
+│   ├── docker-disk-maintenance.sh              #   Docker Desktop の容量監視と安全側 prune
+│   ├── drift-check-alert.sh                    #   `install.sh check --summary` の読み取り専用定期通知
+│   ├── test-backlog.sh                         #   Backlog.md ビルド・managed patch の隔離テスト
+│   ├── test-disable-spotlight-indexing.sh      #   Spotlight 停止判定テスト
+│   ├── test-drift-check.sh                     #   3-way hash 同期・doctor・hygiene の隔離テスト
+│   ├── test-herdr-plugin-sync.sh               #   Herdr plugin 同期の隔離テスト
+│   ├── test-maintenance.sh                     #   日次メンテナンス・cleanup の隔離テスト
+│   ├── test-orca-settings.py                   #   Orca 設定部分更新・`--check` テスト
+│   └── test-spotlight.sh                       #   Spotlight 配布 call site の隔離テスト
 ├── lib/
-│   ├── antigravity.sh          #   Antigravity CLI の導入と設定の部分更新
-│   ├── copy.sh                 #   設定ファイルコピー関数 (copy.conf を読み込む)
-│   ├── docker.sh               #   Docker Desktop 自動起動とディスク保守 LaunchAgent の適用
-│   ├── defaults.sh             #   macOS defaults と Spotlight 除外の適用
-│   ├── aws.sh                  #   AWS config を config.d パターンで組み立て
-│   ├── herdr.sh                #   Herdr 本体確認と plugin 同期
-│   ├── gws.sh                  #   Google Workspace CLI (gws) の明示導入・更新補助
-│   ├── node.sh                 #   Nodefile の Node.js 版を mise で導入 (global tool には登録しない)
-│   ├── orca.sh                 #   HW フォント導入と Orca のフォント設定適用
-│   ├── python.sh               #   Pythonfile を素の python3 から import できる形で同期
-│   └── maintenance.sh          #   日次メンテナンス LaunchAgent の同期
-├── Brewfile                    # Homebrew パッケージ・cask 定義
-├── Nodefile                    # mise で導入する Node.js の版 (プロジェクトの .node-version / .nvmrc 用)
-├── Npmfile                     # npm グローバルパッケージ定義
-├── Pythonfile                  # uv 経由で導入する Python パッケージ定義 (python-pptx 等)
-├── Vscodefile                  # Visual Studio Code 拡張一覧
+│   ├── admin.sh                                #   管理者権限 cask の分離・状態確認・`brew trust` 補助
+│   ├── antigravity.sh                          #   Antigravity CLI cask の個別導入 (設定は外部 repo 管理)
+│   ├── aws.sh                                  #   AWS config の config.d 組み立てと読み取り検査
+│   ├── backlog.sh                              #   Backlog.md の公式 / managed patch ビルド
+│   ├── copy.sh                                 #   3-way hash 同期・集中バックアップ・diff / pull / group 同期
+│   ├── defaults.sh                             #   macOS defaults / Spotlight 除外の適用と読み取り検査
+│   ├── docker.sh                               #   Docker Desktop 自動起動・ディスク保守 LaunchAgent の同期と検査
+│   ├── doctor.sh                               #   読み取り専用の総合 drift / hygiene 診断 (`check` / `doctor`)
+│   ├── gws.sh                                  #   Google Workspace CLI (gws) の導入・更新補助
+│   ├── herdr.sh                                #   Herdr 本体確認・設定同期・plugin 同期
+│   ├── maintenance.sh                          #   日次メンテナンス / 定期 drift 通知 LaunchAgent の同期
+│   ├── node.sh                                 #   Nodefile の Node.js 版を mise で導入 (global tool には登録しない)
+│   ├── orca.sh                                 #   HW フォント導入と Orca フォント設定の適用・検査
+│   ├── permissions.sh                          #   リポジトリ内スクリプトの実行権限修復
+│   ├── playwright.sh                           #   Playwright Chromium binary の導入
+│   ├── python.sh                               #   Pythonfile を素の python3 から import できる形で同期
+│   └── terraform.sh                            #   tfenv による Terraform 最新版の導入
+├── Brewfile                                    # Homebrew パッケージ・cask 定義
+├── Nodefile                                    # mise で導入する Node.js の版 (プロジェクトの .node-version / .nvmrc 用)
+├── Npmfile                                     # npm グローバルパッケージ定義
+├── Pythonfile                                  # uv 経由で導入する Python パッケージ定義 (python-pptx 等)
+├── Vscodefile                                  # Visual Studio Code 拡張一覧
 ├── .config/
-│   ├── antigravity/settings.json # 追加クレジット消費とデータ収集の設定
-│   ├── fish/                   # Fish Shell 設定
-│   │   ├── config.fish         #   メイン設定 (PATH, alias)
-│   │   ├── fish_plugins        #   Fisher プラグイン一覧
-│   │   ├── completions/        #   補完定義 (gcloud, gsutil)
-│   │   └── functions/          #   カスタム関数 (claude/codex/ai-panes/sidebar 等、テーマ系は .gitignore)
-│   ├── mise/global.toml        # mise のグローバル設定 (.node-version / .nvmrc の読み取り、自動導入の無効化)
-│   ├── zsh/{zshenv,zprofile}   # zsh 起動時の Homebrew PATH 優先設定
-│   ├── bash/bash_profile       # bash login shell の Homebrew PATH 優先設定
-│   ├── git/config              # Git 設定 (共通、個人情報は config.local に分離)
-│   ├── ssh/config              # SSH 設定 (Include のみ、ホスト定義は ~/.ssh/config.local に分離)
-│   ├── tmux/tmux.conf          # tmux 設定 (prefix: Ctrl+S)
-│   ├── tmux/rename-windows.sh  # tmux window 名の自動更新
-│   ├── tmux/ensure-ai-sidebars.sh # tmux AI sidebar の作成
-│   ├── tmux/update-ai-display-indexes.sh # tmux AI sidebar 用表示番号の再採番
-│   ├── tmux/cleanup-ai-sidebars.sh # orphan 化した tmux AI sidebar の削除
-│   ├── tmux/ai-sidebar-click.sh   # tmux AI sidebar のクリック解決
-│   ├── tmux/test-ai-sidebars-isolated.sh # 専用 socket 上の tmux AI sidebar 検証
-│   ├── ghostty/config          # Ghostty ターミナル設定
-│   ├── glow/glow.yml           # Glow (markdown viewer) 設定
-│   ├── vscode/settings.json    # Visual Studio Code ユーザー設定
-│   ├── herdr/plugins/config/persiyanov.reviewr/config.toml # reviewr 固有設定
-│   ├── launchd/                # ユーザー LaunchAgent plist テンプレート
-│   └── karabiner/              # Karabiner-Elements キーリマップ
+│   ├── aws/config.d/00-defaults.conf           # AWS config の共通既定セクション
+│   ├── bash/bash_profile                       # bash login shell の Homebrew PATH 優先設定
+│   ├── fish/                                   # Fish Shell 設定
+│   │   ├── config.fish                         #   メイン設定 (PATH, alias)
+│   │   ├── fish_plugins                        #   Fisher プラグイン一覧
+│   │   ├── completions/                        #   補完定義 (gcloud, gsutil)
+│   │   └── functions/                          #   カスタム関数 (claude/codex/ai-panes/sidebar/x-search/fish_greeting 等)
+│   ├── ghostty/config                          # Ghostty ターミナル設定
+│   ├── git/config                              # Git 設定 (共通、個人情報は config.local に分離)
+│   ├── glow/glow.yml                           # Glow (markdown viewer) 設定
+│   ├── herdr/                                  # Herdr 設定
+│   │   ├── config.toml                         #   Herdr 本体設定
+│   │   ├── reflow_clipboard.py                 #   クリップボード折り返し整形スクリプト
+│   │   ├── test_reflow_clipboard.py            #   reflow_clipboard.py の自動テスト
+│   │   ├── agent-detection/grok.toml           #   Grok の状態判定表
+│   │   └── plugins/config/persiyanov.reviewr/config.toml # reviewr 固有設定
+│   ├── karabiner/karabiner.json                # Karabiner-Elements キーリマップ
+│   ├── launchd/                                # ユーザー LaunchAgent plist テンプレート
+│   │   ├── com.u-kt.docker-disk-maintenance.plist
+│   │   ├── com.u-kt.dotfiles-daily-maintenance.plist
+│   │   └── com.u-kt.dotfiles-drift-check.plist
+│   ├── mise/global.toml                        # mise のグローバル設定 (.node-version / .nvmrc の読み取り、自動導入の無効化)
+│   ├── npm/npmrc                               # npm 共通設定
+│   ├── orca/settings.json                      # Orca ターミナルフォント設定
+│   ├── pnpm/config.yaml                        # pnpm 11 設定 (camelCase YAML)
+│   ├── ssh/config                              # SSH 設定 (Include のみ、ホスト定義は ~/.ssh/config.local に分離)
+│   ├── tmux/                                   # tmux 設定と AI sidebar 補助スクリプト
+│   │   ├── tmux.conf                           #   tmux 設定 (prefix: Ctrl+A)
+│   │   ├── rename-windows.sh                   #   tmux window 名の自動更新
+│   │   ├── ensure-ai-sidebars.sh               #   tmux AI sidebar の作成・幅調整・版同期
+│   │   ├── update-ai-display-indexes.sh        #   tmux AI sidebar 用表示番号の再採番
+│   │   ├── cleanup-ai-sidebars.sh              #   orphan 化した tmux AI sidebar の削除
+│   │   ├── ai-sidebar-click.sh                 #   tmux AI sidebar のクリック解決
+│   │   ├── copy-reflow-to-pbcopy.py            #   copy mode 選択範囲の折り返し整形コピー
+│   │   └── test-ai-sidebars-isolated.sh        #   専用 socket 上の tmux AI sidebar 隔離テスト
+│   ├── vscode/settings.json                    # Visual Studio Code ユーザー設定
+│   └── zsh/{zshenv,zprofile}                   # zsh 起動時の Homebrew PATH 優先設定
 ├── hooks/
-│   └── pre-commit              # Git pre-commit フック (lint.sh 実行)
+│   └── pre-commit                              # Git pre-commit フック (`core.hooksPath=hooks` で直接参照)
 └── docs/
-    └── architecture.md         # 本ドキュメント
+    ├── architecture.md                         # 本ドキュメント
+    └── hermes-x-search.md                      # Hermes Agent X Search CLI 運用手順
 ```
 
 ## 同期方式
 
 設定ファイルはこのリポジトリからホームディレクトリへ **コピー** する方式（Stow 等は不使用）。
-`copy.conf` にソースとコピー先のペアを宣言し、`lib/copy.sh` の `sync_files` が読み込む。
+`copy.conf` に `# @group <name>` タグとソース・コピー先のペアを宣言し、`lib/copy.sh` の `sync_files` / `sync_copy_group` が読み込む。
 
 | 対象 | 方式 | 理由 |
 |------|------|------|
-| 一般的な設定ファイル | コピー (`copy.conf`) | `~/` 配下に実体を置き、リポジトリへの symlink 依存をなくす |
+| 一般的な設定ファイル | 3-way hash 付きコピー (`copy.conf`) | `~/` 配下に実体を置きリポジトリへの symlink 依存をなくしつつ、実機側編集の無断上書きを防ぐ |
 | Fish Shell | 個別ファイル単位のコピー | `fisher` 等が自動生成するファイル (`fish_variables`, テーマ系) の repo 混入を防ぐ |
 | zsh / bash 起動ファイル | コピー (`copy.conf`) | 非対話 shell や `#!/usr/bin/env bash` でも Homebrew の CLI を優先する |
-| Visual Studio Code | `.config/vscode/settings.json` をユーザー設定へコピーし、`Vscodefile` の拡張を導入 | Markdownの既定表示や閲覧用拡張を端末間で再現する |
-| Fisher プラグイン | `fish_plugins` のみ追跡 + `fisher update` で復元 | プラグイン本体は upstream で管理されるため、リスト管理で十分 |
-| Herdr plugin | `Herdrfile` の commit 固定一覧 + `herdr plugin install --ref` で同期 | v0.19.0 の tag を解決した commit を渡し、tag の移動に追随しない。版不一致時は自動削除・再導入しない |
+| pnpm 11 設定 | `.config/pnpm/config.yaml` を `~/Library/Preferences/pnpm/config.yaml` へコピー | pnpm 11 は旧 `rc` (kebab-case) の `minimum-release-age` 等を無視するため camelCase YAML に移行 |
+| Visual Studio Code | `.config/vscode/settings.json` をユーザー設定へコピーし、`Vscodefile` の拡張を導入 | Markdown の既定表示や閲覧用拡張を端末間で再現する |
+| Fisher プラグイン | `fish_plugins` のみ追跡 + `fisher update` で復元 | プラグイン本体は upstream で管理されるためリスト管理で十分 |
+| Herdr plugin | `Herdrfile` の commit 固定一覧 + `herdr plugin install --ref` で同期 | v0.19.0 の tag を解決した commit を渡し tag の移動に追随しない。版不一致時は自動削除・再導入しない |
 | reviewr 固有設定 | `copy.conf` から `~/.config/herdr/plugins/config/persiyanov.reviewr/config.toml` へコピー | Herdr 本体設定と plugin 設定を分離する upstream の配置規約に合わせる |
-| AWS config | `config.d/` のスニペットを連結して `~/.aws/config` に書き出す | プロファイルごとに分割管理しつつ、AWS CLI が読む単一ファイルを提供 |
+| AWS config | `config.d/` のスニペットを連結して `~/.aws/config` に書き出す | プロファイルごとに分割管理しつつ AWS CLI が読む単一ファイルを提供 |
+| Git pre-commit フック | `install.sh` が `git config core.hooksPath hooks` を設定 | `copy.conf` による `.git/hooks/pre-commit` へのコピー漏れを防ぎ、clone 直後のリポジトリでも有効化する |
 
-注: Codex CLI 設定 (`~/.codex/config.toml` / `~/.codex/AGENTS.md` / `~/.codex/hooks/` /
-`~/.codex/rules/` / `~/.agents/skills/`) は別 repo (claude.codex) で一元管理する。
-dotfiles 側では扱わない。詳細は claude.codex の `install.sh` と `docs/architecture.md` 参照。
+### 3-way hash 状態と集中バックアップ
+
+`lib/copy.sh` は前回適用時の SHA-256 を `${DOTFILES_STATE_DIR:-$HOME/.local/state/dotfiles}/applied-hashes.json` に記録し、リポジトリ側・実機側・前回適用値の 3 者を比較して各ファイルを次の 6 状態に分類する。
+
+- `match`: リポジトリ側と実機側が一致
+- `repo-changed`: 実機側は前回適用値と一致し、リポジトリ側のみ更新
+- `live-changed`: リポジトリ側は前回適用値と一致し、実機側のみ更新
+- `conflict`: リポジトリ側と実機側の双方が前回適用値から変化
+- `missing-live`: 実機側ファイルが未配置
+- `untracked-diff`: 状態記録が未作成でリポジトリ側と実機側が不一致
+
+`DOTFILES_FORCE=1` (`./install.sh --force`) が未指定の場合、`live-changed` / `conflict` / `untracked-diff` は無断上書きせず警告してスキップする。
+差分確認は `./install.sh diff [filter]`、実機側変更のリポジトリ取り込みは `./install.sh pull <target>`、リポジトリ側での強制上書きは `--force` を使う。
+
+上書き前のバックアップはコピー先ディレクトリへ `.backup.*` を置かず、`${DOTFILES_STATE_DIR:-$HOME/.local/state/dotfiles}/backups/<YYYYMMDDHHMMSS>/` 配下へ集約する（対象ごとに最新 3 世代を保持）。
+これにより `~/` や `~/.local/bin/` に実行可能なバックアップファイルが残留する問題を防ぐ。
+
+### 外部リポジトリとの管理境界
+
+以下の AI エージェント設定は専用リポジトリで管理し、本リポジトリでは扱わない。
+
+- Codex CLI 設定 (`~/.codex/config.toml` / `~/.codex/AGENTS.md` / `~/.codex/hooks/` / `~/.codex/rules/` / `~/.agents/skills/`): 別 repo (`claude.codex`) で管理する。
+- Antigravity CLI 設定 (`~/.gemini/antigravity-cli/settings.json`): 別 repo (`https://github.com/u-ichi/gemini-config`) で管理する。本リポジトリの `Brewfile` と `lib/antigravity.sh` は `antigravity-cli` cask の導入のみを担当する。
 
 ## スクリプトの責務
 
 | スクリプト | 役割 |
 |-----------|------|
-| `install.sh` | 初回セットアップと日常更新の単一エントリポイント。Brewfile 適用 / 更新、設定ファイルコピー、Git ローカル設定の対話的入力、AWS 設定の再展開、Claude Code / Herdr / Herdr plugin / mkcert / Fisher / Terraform / Node.js 版 (mise) / npm / Backlog.md / Playwright browser binary / Python tools の同期、macOS defaults と Spotlight 除外の適用を行う。日次メンテナンス LaunchAgent は停止中のため、引数なしでは登録せず `maintenance` MODE だけで登録する。第 1 引数で MODE (`brew` / `antigravity` / `orca` / `herdr` / `gws` / `python` / `node` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `spotlight`) を指定するとそのモジュールだけ再実行する |
+| `install.sh` | 初回セットアップ・日常更新・診断の単一エントリポイント。宣言的な MODE レジストリを持ち、`--force` オプションと各 MODE (`all` / `check` / `doctor` / `diff` / `pull` / `config` / `brew` / `sudo` / `antigravity` / `orca` / `herdr` / `gws` / `python` / `node` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `drift-check` / `spotlight`) を実行する。`all` では `git config core.hooksPath hooks` の設定、Brewfile 適用、設定ファイルコピー、Git ローカル設定、AWS 設定、Claude Code / Grok Build / Herdr / mkcert / Terraform / Node.js 版 (mise) / npm / Backlog.md / Playwright / Python tools / Fisher / macOS defaults / Spotlight 除外 / Docker 設定を順に同期する |
+| `lib/copy.sh` | `copy.conf` の `@group` 解析、3-way hash 状態管理 (`applied-hashes.json`)、集中バックアップ、`sync_files` / `sync_copy_group` / `check_copy_files` / `diff_copy_files` / `pull_copy_target` を提供する |
+| `lib/doctor.sh` | `run_dotfiles_check [--summary]` を提供し、`copy.conf` / Karabiner / 部分同期 4 種 (`orca` / `docker` / `aws` / `defaults`・Spotlight) / `core.hooksPath` / `pnpm config list --json` / Homebrew (`brew bundle check`・`cleanup` dry-run・admin cask・`brew trust`) / `which -a` シャドウイング・`codex` quarantine / LaunchAgent plist 整合性 / `~/.local/bin` 衛生状態を読み取り専用で一括診断する |
+| `lib/permissions.sh` | `install.sh` / `lint.sh` / `lib/*.sh` / `scripts/*.sh` / `.config/tmux/*.{sh,py}` / `hooks/pre-commit` の実行権限を修復する |
 | `lib/backlog.sh` | Backlog.md の公式 `origin` を確認し、通常は `origin/main` を取得してビルドする。managed manifest がある場合は指定した base commit を一時展開し、管理済み patch を順番に適用してビルドする |
-| `lib/antigravity.sh` | Brewfile から Antigravity CLI だけを導入し、管理する設定項目を利用者の設定へ反映する |
+| `lib/antigravity.sh` | `Brewfile` から `antigravity-cli` cask だけを導入する（設定ファイル `~/.gemini/antigravity-cli/settings.json` は `https://github.com/u-ichi/gemini-config` で管理） |
 | `lib/herdr.sh` | Herdr 本体の存在確認、Herdrfile の plugin 同期、Herdr 専用 mode の設定コピーを行う。版不一致は非破壊の警告として扱い、`all` では後続の dotfiles 同期を継続する |
 | `scripts/docker-disk-maintenance.sh` | Docker Desktop の `Docker.raw` とホスト空き容量を確認し、古い build cache と未使用 image / stopped container / unused network と、どのコンテナにも付いていない無名の volume を削除し、空いた分を `fstrim` で macOS に返す。名前付きの volume は削除しない |
-| `scripts/cleanup-local-disk.sh` | Codex Crashpad dump、crude-morning-report の SQLite backup、aws-cliniconnect-terraform の `.terraform` cache、Homebrew cache を整理する。既定は dry-run、日次メンテナンスでは `--apply` で実行する |
+| `scripts/cleanup-local-disk.sh` | Codex Crashpad dump、crude-morning-report の SQLite backup、aws-cliniconnect-terraform の `.terraform` cache、Homebrew cache を整理する。`WORKSPACE_ROOT` は既定で `$HOME/agent`（`--workspace-root` または `DOTFILES_CLEANUP_WORKSPACE_ROOT` / `DOTFILES_WORKSPACE_ROOT` で上書き可能、`""` と `/` は拒否）とし、存在しないプロジェクトディレクトリはエラーにせずスキップする。既定は dry-run、日次メンテナンスでは `--apply` で実行する |
 | `scripts/daily-maintenance.sh` | dotfiles worktree が clean の場合に `git pull --ff-only` と `./install.sh` を実行し、その後 `cleanup-local-disk.sh --apply`、Codex 要約、Slack 投稿を行う |
-| `lint.sh` | ShellCheck (Bash) / `fish --no-execute` / tmux isolated smoke test / `scripts/test-spotlight.sh`（配布 call site 故障注入）/ `scripts/test-disable-spotlight-indexing.sh`（停止判定 21 件）/ taplo (TOML) / `python3 -m json.tool` (JSON) を実行。GitHub Actions は静的チェックに加え Spotlight 2 テストを最小配線で実行する |
+| `scripts/drift-check-alert.sh` | `./install.sh check --summary` を読み取り専用で実行し、差分なしなら無出力で終了する。差分や警告があり `~/.config/dotfiles-maintenance/env` に `SLACK_WEBHOOK_URL` がある場合のみ要約を Slack へ通知する |
+| `lint.sh` | ShellCheck (Bash) / `fish --no-execute` / tmux 隔離テスト / `scripts/test-spotlight.sh` / `scripts/test-disable-spotlight-indexing.sh` / `scripts/test-backlog.sh` / `scripts/test-herdr-plugin-sync.sh` / `scripts/test-maintenance.sh` / `scripts/test-drift-check.sh` / `scripts/test-orca-settings.py` / `.config/herdr/test_reflow_clipboard.py` / `scripts/check-tmux-safety.sh` / taplo (TOML) / `python3 -m json.tool` (JSON) / `plutil -lint` / `copy.conf`・`.config/`・`Brewfile`・MODE レジストリの整合性検査を実行する |
 | `.config/tmux/rename-windows.sh` | tmux window 名を active な通常 pane のプロセス名から更新する。AI sidebar pane が active の場合は最初の通常 pane を基準にする |
-| `.config/tmux/ensure-ai-sidebars.sh` | 各 tmux window に AI pane 一覧 sidebar が無ければ作成する。既存 sidebar の kill / resize は行わない |
+| `.config/tmux/ensure-ai-sidebars.sh` | 各 tmux window に AI pane 一覧 sidebar が無ければ作成し（既定幅 32 cells）、重複 sidebar の削除、既存 sidebar の幅リサイズ、`@ai_sidebar_version` 不一致時の再起動を行う |
 | `.config/tmux/update-ai-display-indexes.sh` | tmux pane の増減後に AI sidebar 用の表示番号 (`@ai_display_index`) だけを再採番する。sidebar の作成や layout 変更は行わない |
 | `.config/tmux/cleanup-ai-sidebars.sh` | 通常 pane が残っていない window の orphan sidebar を閉じる |
 | `.config/tmux/ai-sidebar-click.sh` | AI sidebar のクリック行から対象 pane を解決して移動する。`AI_SIDEBAR_CLICK_DRY_RUN=1` では対象 pane の出力だけ行う |
@@ -107,31 +162,14 @@ dotfiles 側では扱わない。詳細は claude.codex の `install.sh` と `do
 
 `install.sh` は冪等。何度実行しても安全。
 
-## Antigravity CLI の設定同期
+## Antigravity CLI
 
-`Brewfile` が `antigravity-cli` cask を管理し、`lib/antigravity.sh` が導入と設定の適用を担当する。
-`./install.sh antigravity` は対象 cask だけを導入する。
-引数なしの `./install.sh` は Homebrew 全体の適用後に Antigravity CLI の設定を同期する。
-Google アカウントへのログインは手動で行い、スクリプトでは実行しない。
+`Brewfile` が `antigravity-cli` cask を管理し、`lib/antigravity.sh` が個別導入を担当する。
+`./install.sh antigravity` は対象 cask だけを `brew bundle --no-upgrade` で導入し、導入済みの版は更新しない。
+引数なしの `./install.sh` は Homebrew 全体の適用の中で `antigravity-cli` を導入・更新する。
 
-管理元は `.config/antigravity/settings.json`、適用先は `~/.gemini/antigravity-cli/settings.json`。
-管理元には次の項目を置く。
-
-| 設定項目 | 管理値 | CLI の設定画面 / 役割 |
-|----------|--------|-----------------------|
-| `useG1Credits` | `false` | `Use AI Credits: off`（利用枠超過時の追加クレジット消費を止める） |
-| `enableTelemetry` | `false` | `Enable Telemetry: off`（データ収集を止める） |
-| `enableTerminalSandbox` | `true` | `Sandbox Mode: on`（シェルコマンドの実行範囲を制限する） |
-| `toolPermission` | `"proceed-in-sandbox"` | `Tool Permission: proceed-in-sandbox`（sandbox 内の安全なコマンドを自動実行し、sandbox 外は承認を求める） |
-| `agentMode` | `"accept-edits"` | ワークスペース／worktree 内のファイル編集を自動承認する既定モード（Orca からの `agy` 起動時にも反映） |
-| `permissions` | `allow` / `ask` / `deny` | `read_file(~/.config/git/config.local)` 等の最小許可と、`git commit` / `git push` / `rm -rf` 等の安全柵。`read_file(...)` / `write_file(...)` 先頭の `~/` は適用時に `$HOME/` へ展開する |
-
-同期処理は既存 JSON を読み、管理元のスカラー項目を更新するとともに `permissions` 配下の各配列を和集合マージして原子的に書き戻す。
-CLI が保存する他の設定や TUI で追加した個別の許可ルールを保持するため、`copy.conf` によるファイル全体の置き換えは使わない。
-認証情報は CLI 側で管理し、リポジトリには取り込まない。
-
-CLI 1.1.27 の初期設定と設定保存では、適用先から `useG1Credits` が省略される動作を確認している。
-項目の有無だけで有効状態を判断せず、初期設定後と再適用後は `/settings` の表示で確認する。
+設定ファイル `~/.gemini/antigravity-cli/settings.json` は本リポジトリでは管理せず、外部リポジトリ `https://github.com/u-ichi/gemini-config` で管理する。
+Google アカウントへのログインも手動で行い、スクリプトでは実行しない。
 導入とログインの操作は [README](../README.md#antigravity-cli) を参照。
 
 ## PATH 管理
@@ -150,32 +188,40 @@ login zsh では macOS の `/etc/zprofile` が `.zshenv` の後に PATH を組�
 ## 補助モジュールと MODE 引数
 
 `install.sh` は `lib/<name>.sh` を source して関数を組み立て、第 1 引数の MODE
-で個別実行を切り替える。MODE 未指定 (= `all`) ではメインフローが全モジュールを順に呼ぶ。
+で個別実行を切り替える。MODE 未指定 (= `all`) ではメインフローが同期モジュールを順に呼ぶ。
+`--force` を渡すと `DOTFILES_FORCE=1` が有効になり、`live-changed` / `conflict` / `untracked-diff` の設定ファイルもリポジトリ側で上書きする。
 
 MODE を追加・変更する場合、認証情報や手動ログインなど repo 管理外の state を除き、
 その MODE が導入・同期する実体は必ず `all` フローにも含める。`all` から外す必要がある
-処理は、破壊的・対話必須・機密情報生成などの理由をこの節に明記し、MODE 表にも例外として
+処理は、破壊的・対話必須・停止中・読み取り専用診断などの理由をこの節に明記し、MODE 表にも例外として
 記録する。専用 MODE だけで導入でき、引数無し `./install.sh` では導入されない実装は禁止。
 
-| MODE | 内容 |
-|------|------|
-| (none / `all`) | 全モジュールを順に走らせる。以下の専用 MODE の導入・同期内容をすべて含める |
-| `antigravity` | Brewfile の `antigravity-cli` だけを `brew bundle --no-upgrade` で導入し、管理する設定を適用。導入済みの版は更新しない |
-| `herdr` | Herdr 本体確認、Herdr 設定ファイルコピー、`Herdrfile` の plugin 同期。同期失敗は専用 mode の終了codeへ反映 |
-| `gws` | `update_gws` (未導入なら install、導入済みなら brew outdated 判定) |
-| `python` | `ensure_python_tools` (`Pythonfile` を `~/.local/share/dotfiles/python-site/<X.Y>` へ `uv pip install --target` し、user site の `.pth` で素の python3 に載せる。python の minor 更新は state 比較で検出して入れ直す) |
-| `node` | `ensure_node_versions` (`Nodefile` の各版を `mise install node@<版>` で導入。mise の global tool には登録せず、`.node-version` / `.nvmrc` を置くプロジェクトでだけ切り替わる) |
-| `npm` | `update_npm_globals` (Npmfile) |
-| `orca` | Brewfile の `font-moralerspace-hw` だけを導入し、`.config/orca/settings.json` を終了中のローカル Orca に適用 |
-| `backlog` | `ensure_backlog_head` (Backlog.md の main HEAD を Bun でビルドし、`~/.local/bin/backlog` へ配置) |
-| `playwright` | `update_npm_globals` (Npmfile) の後に `ensure_playwright_chromium` で Codex headless browser 検証用 Chromium binary を導入 |
-| `vscode` | Visual Studio Code のユーザー設定をコピーし、`Vscodefile` の拡張を導入 |
-| `fish` | Fish 設定ファイルをコピーし、Fisher を導入または `fisher update` で `fish_plugins` を復元 |
-| `karabiner` | `.config/karabiner` を `~/.config/karabiner` へコピーし、差分があれば Karabiner の console user server（v17+ / 旧版両対応）を再起動 |
-| `defaults` | `lib/defaults.sh` の macOS `defaults` と `com.apple.symbolichotkeys`（ID 30/31）を冪等適用し、変更時は `activateSettings -u` で即時反映 |
-| `docker` | Docker Desktop AutoStart を有効化し、`docker-disk-maintenance` と LaunchAgent を同期 |
-| `maintenance` | `dotfiles-daily-maintenance` / `dotfiles-cleanup-local-disk` の配置、`~/.config/dotfiles-maintenance/env` テンプレート作成、日次 LaunchAgent 登録 |
-| `spotlight` | (1) `scripts/disable-spotlight-indexing.sh` を `$HOME/.local/bin/disable-spotlight-indexing` へコピー（索引停止の `apply` は配布のみで暗黙実行しない）(2) Google Drive 内の `Obsidian/u1memo` を検出し、`.git` / `.obsidian` / `Daily/attachments` に `.metadata_never_index` を冪等配置 |
+| MODE | 内容 | `all` との関係 |
+|------|------|----------------|
+| (none / `all`) | 全同期モジュールを順に走らせる。`core.hooksPath=hooks` の設定を含む | 基準フロー |
+| `check` / `doctor` | `run_dotfiles_check [--summary]` で設定差分・部分同期・Homebrew・LaunchAgent・`~/.local/bin` を読み取り専用で診断 | 例外（読み取り専用診断） |
+| `diff` | `diff_copy_files [filter]` で `copy.conf` 対象の差分を `diff -u` 表示 | 例外（読み取り専用確認） |
+| `pull` | `pull_copy_target <target>` で実機側の変更をリポジトリへ逆同期し `applied-hashes.json` を更新 | 例外（明示逆同期） |
+| `config` | `sync_copy_group <group>` で `copy.conf` の `# @group <name>` 単位を同期（引数省略時はグループ一覧表示） | `all` の `sync_files` に全グループを含む |
+| `brew` | `Brewfile` 登録済みの指定 formula / cask だけを `tap`・`brew trust` 付きで `--no-upgrade` 導入 | `all` の `sync_homebrew` に全体を含む |
+| `sudo` | `run_admin_tasks` で管理者権限が要る cask の導入・更新と `mkcert -install`（システム CA 登録）を実行 | 例外（対話的 `sudo` パスワード必須） |
+| `antigravity` | `Brewfile` の `antigravity-cli` cask だけを `brew bundle --no-upgrade` で導入（設定は `u-ichi/gemini-config` 管理） | `all` の `sync_homebrew` に含む |
+| `herdr` | Herdr 本体確認、Herdr 設定ファイルコピー、`Herdrfile` の plugin 同期。同期失敗は専用 mode の終了 code へ反映 | `all` に含む |
+| `gws` | `update_gws` (未導入なら install、導入済みなら brew outdated 判定) | `all` に含む |
+| `python` | `ensure_python_tools` (`Pythonfile` を `~/.local/share/dotfiles/python-site/<X.Y>` へ `uv pip install --target` し、user site の `.pth` で素の python3 に載せる。python の minor 更新は state 比較で検出して入れ直す) | `all` に含む |
+| `node` | `ensure_node_versions` (`Nodefile` の各版を `mise install node@<版>` で導入。mise の global tool には登録せず、`.node-version` / `.nvmrc` を置くプロジェクトでだけ切り替わる) | `all` に含む |
+| `npm` | `update_npm_globals` (`Npmfile`) | `all` に含む |
+| `orca` | `Brewfile` の `font-moralerspace-hw` だけを導入し、`.config/orca/settings.json` を終了中のローカル Orca に適用 | `all` に含む（起動中はスキップ継続） |
+| `backlog` | `ensure_backlog_head` (Backlog.md の main HEAD または managed patch を Bun でビルドし、`~/.local/bin/backlog` へ配置) | `all` に含む |
+| `playwright` | `update_npm_globals` (`Npmfile`) の後に `ensure_playwright_chromium` で Codex headless browser 検証用 Chromium binary を導入 | `all` に含む |
+| `vscode` | `sync_copy_group vscode` でユーザー設定をコピーし、`Vscodefile` の拡張を導入 | `all` に含む |
+| `fish` | Fish 設定ファイルをコピーし、Fisher を導入または `fisher update` で `fish_plugins` を復元 | `all` に含む |
+| `karabiner` | `.config/karabiner` を `~/.config/karabiner` へコピーし、差分があれば Karabiner の console user server（v17+ / 旧版両対応）を再起動 | `all` に含む |
+| `defaults` | `lib/defaults.sh` の macOS `defaults` と `com.apple.symbolichotkeys`（ID 30/31）を冪等適用し、変更時は `activateSettings -u` で即時反映 | `all` に含む |
+| `docker` | Docker Desktop AutoStart を有効化し、`docker-disk-maintenance` と LaunchAgent を同期 | `all` に含む |
+| `maintenance` | `dotfiles-daily-maintenance` / `dotfiles-cleanup-local-disk` の配置、`~/.config/dotfiles-maintenance/env` テンプレート作成、日次 LaunchAgent 登録 | 例外（日次自動更新を停止中のため明示登録のみ） |
+| `drift-check` | `scripts/drift-check-alert.sh` と `com.u-kt.dotfiles-drift-check.plist` を配置し、読み取り専用の定期 drift 通知 LaunchAgent を登録 | 例外（定期通知の有効化は明示選択） |
+| `spotlight` | (1) `scripts/disable-spotlight-indexing.sh` を `$HOME/.local/bin/disable-spotlight-indexing` へコピー（索引停止の `apply` は配布のみで暗黙実行しない）(2) Google Drive 内の `Obsidian/u1memo` を検出し、`.git` / `.obsidian` / `Daily/attachments` に `.metadata_never_index` を冪等配置 | `all` に含む |
 
 ### Backlog.md の managed patch
 
@@ -251,6 +297,7 @@ Orca は設定とセッション情報を同じ保存ファイルで管理する
 保存ファイルの `settings.terminalFontFamily` と `settings.terminalFontSize` だけを更新して読み戻す。
 ほかの設定とセッション情報を保持する。同じ値ならファイルを書き直さない。
 保存済みの値が管理ファイルと一致する場合は、起動中でも適用済みとして正常終了する。
+`--check` オプションでは Orca の起動中を含めて読み取り専用で一致状態だけを検査できる。
 保存先は `~/Library/Application Support/orca` 以下で、Orca CLI と同じ
 `ORCA_USER_DATA_PATH` による配置先指定にも対応する。
 認証情報や設定全体はログにもリポジトリにも保存しない。
@@ -259,7 +306,7 @@ Moralerspace 通常版の半角・全角幅は 3:5、HW 版は 1:2。
 HW 版は Orca の変換中の文字幅と確定後の 2 マス幅を揃えるために使う。
 20 px では半角幅が 10.5 px となり丸めの差が残るため、実機で確認した 21 px を使う。
 元の通常版フォントは残し、Ghostty や IDE のフォント設定は変更しない。
-`scripts/test-orca-settings.py` でほかの設定の保持・再実行・起動中の更新拒否を検査し、`lint.sh` からも実行する。
+`scripts/test-orca-settings.py` でほかの設定の保持・再実行・起動中の更新拒否・`--check` 挙動を検査し、`lint.sh` からも実行する。
 
 参照: [Moralerspace のバリエーション](https://github.com/yuru7/moralerspace#バリエーション)、
 [Orca の保存先の選択](https://github.com/stablyai/orca/blob/04aa03ad620206ec13b00d5204f14ea579b1b7b9/src/cli/handlers/agent-hooks.ts)。
@@ -273,21 +320,17 @@ tmux の AI pane 移動は popup と sidebar の 2 系統を持つ。
 | popup | `prefix+g` | `fish -c ai-panes` を開き、fzf で現在 session の AI / shell pane を選んで移動する |
 | sidebar | `prefix+G` | 各 window 左端に AI pane 一覧を表示する sidebar を作成する |
 
-sidebar は責務を 3 つに分ける。
+sidebar は責務を 5 ファイルに分ける。
 
 | ファイル | 責務 |
 |----------|------|
-| `.config/tmux/ensure-ai-sidebars.sh` | sidebar pane の作成 |
+| `.config/tmux/ensure-ai-sidebars.sh` | sidebar pane の作成・重複削除・幅調整・版不一致時の再起動 |
 | `.config/tmux/update-ai-display-indexes.sh` | 通常 pane の表示番号 (`@ai_display_index`) 付与と再採番 |
 | `.config/tmux/cleanup-ai-sidebars.sh` | orphan sidebar の削除 |
 | `.config/fish/functions/ai-panes-sidebar.fish` | pane 一覧の表示、状態検出、状態遷移時刻、表示行ごとの click target (`@ai_click_target_N`) 更新 |
 | `.config/tmux/ai-sidebar-click.sh` | クリックされた表示行を `%pane_id` に解決し、対象 window / pane へ移動 |
 
-sidebar の既定幅は 26 cells とし、既存 pane の kill / resize を自動では行わない。幅を変えたい場合は
-`ensure-ai-sidebars.sh <width>` で新規作成時の幅だけ指定するか、対象 sidebar に対して手動で
-`tmux resize-pane` を実行する。`@ai_sidebars_enabled` は既定で有効化し、tmux client attach 時と
-新規 window 作成時に hook から不足分の sidebar を作成する。`prefix+G` は既存 window に sidebar が
-無い場合の再同期用として `ensure-ai-sidebars.sh` を実行する。
+sidebar の既定幅は 32 cells とする。`ensure-ai-sidebars.sh [width]` は不足分の sidebar を作成し、重複 sidebar があれば閉じたうえで、既存 sidebar の幅が指定幅と異なる場合は `tmux resize-pane -x <width>` でリサイズする。あわせて `@ai_sidebar_version` が `ai-panes-sidebar.fish` の `state_version` と食い違う場合は `respawn-pane -k` で再起動する。`@ai_sidebars_enabled` は既定で有効化し、tmux client attach 時と新規 window 作成時に hook から不足分の sidebar を作成する。`prefix+G` は既存 window への再同期用として `ensure-ai-sidebars.sh` を実行する。
 
 状態表示は `working` / `waiting` / `idle` の 3 種類に正規化する。Codex の
 `Working (` / `Waiting for background terminal` / `background terminal running`、および
@@ -346,7 +389,7 @@ Codex の `Context ... used` title が codex / claude 系) を通常 shell pane
 より先に出し、その中で状態遷移時刻の新しいものを上に出す。LLM console は neutral navy の背景色、
 通常 shell pane は gray foreground で区別する。
 
-クリック target は window index / pane index ではなく `%pane_id` を正とする。pane index は
+クリック target は window index / pane index ではなく `%pane_id` を基準とする。pane index は
 sidebar の追加・削除で変化しやすいため、表示行と移動先の対応には使わない。
 sidebar 側は `@ai_click_target_N` と合わせて表示行テキスト (`@ai_click_line_N`) も保持する。
 クリック解決では表示行テキストの一致を優先し、座標 fallback では `#{mouse_y}` を pane 内
@@ -380,18 +423,20 @@ server-wide kill を使う検証は同一 command に `-S <socket>` または `-
 
 ## よくある落とし穴
 
-- **Google Drive 同期で実行権限が落ちる**: `install.sh` 冒頭で `chmod 755` を再付与している。手動で実行する前にエラーが出たら `bash` 経由で起動するか権限を再付与する
+- **Google Drive 同期で実行権限が落ちる**: `install.sh` 冒頭で `lib/permissions.sh` が `chmod 755` / `+x` を再付与する。手動で実行する前にエラーが出たら `bash` 経由で起動するか権限を再付与する
 - **Fisher プラグインの自動生成ファイルが repo に混入**: Fish の `functions/` を丸ごと管理すると bobthefish 等のテーマファイルが repo に書き込まれる。これを防ぐため個別ファイル単位でコピーしている（`copy.conf` 参照）
 - **live tmux の sidebar 再作成で focus が動く**: sidebar pane の kill / recreate は通常 pane が active でも active pane を変える場合がある。live 検証では dry-run / 読み取りを優先し、再作成が必要な場合は現在 pane を記録して復元する
 
 ## macOS 固有の設定ファイルパス
 
 一部ツールは macOS で XDG (`~/.config/`) ではなく `~/Library/` 以下を既定の設定ファイル置き場にしている。
-リポジトリ内は XDG 風の `.config/<tool>/` に統一してツリー見通しを揃え、`copy.conf` で OS 側の実パスへコピーする。
+リポジトリ内は XDG 風の `.config/<tool>/` に統一してツリー見通しを揃え、`copy.conf` で OS 側の配置先へコピーする。
 
-| ツール | macOS 既定の設定パス | 備考 |
-|-------|--------------------|------|
-| Ghostty | `~/Library/Application Support/com.mitchellh.ghostty/config` | アプリ bundle id ベース |
-| Glow | `~/Library/Preferences/glow/glow.yml` | `XDG_CONFIG_HOME` は無視される (確認済み、v2.1.2) |
+| ツール | `copy.conf` の配置先 | 備考 |
+|-------|----------------------|------|
+| Ghostty | `$HOME/.config/ghostty/config` | macOS 版 Ghostty は XDG パス (`~/.config/ghostty/config`) を先に読み込み、続いて `~/Library/Application Support/com.mitchellh.ghostty/config` を読み込む（両方ある場合は Application Support が優先され、`Cmd+,` もそちらを開く）。競合を避けるため Application Support 側には重複ファイルを置かない |
+| Glow | `$HOME/Library/Preferences/glow/glow.yml` | `XDG_CONFIG_HOME` は無視される (v2.1.2 で確認済み) |
+| pnpm 11 | `$HOME/Library/Preferences/pnpm/config.yaml` | `XDG_CONFIG_HOME` 未設定時の macOS 既定パス。pnpm 11 以降は camelCase YAML (`minimumReleaseAge` / `blockExoticSubdeps` / `trustPolicy`) を読み込み、旧 `rc` の kebab-case 設定は無視する |
+| Visual Studio Code | `$HOME/Library/Application Support/Code/User/settings.json` | macOS 版 VS Code のユーザー設定パス |
 
-`~/.config/<tool>/` 配下に置いても読まれないツールがあるため、「リポジトリ内のパス」と「コピー先のパス」は必ずしも一致しない。`copy.conf` の右辺が正となる。
+`~/.config/<tool>/` 配下に置いても読まれないツールがあるため、「リポジトリ内のパス」と「コピー先のパス」は必ずしも一致しない。実際の配置先は `copy.conf` の右辺を参照する。

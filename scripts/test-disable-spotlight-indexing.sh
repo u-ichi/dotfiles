@@ -194,9 +194,9 @@ SPOTLIGHT_EUID=0
 # 3. dry-run は mdutil -i を呼ばず、marker 作成予定と対象を表示
 reset_state
 out="$(run_script --dry-run apply 2>&1)" || fail "dry-run should succeed"
-printf '%s\n' "$out" | grep -Fq '/System/Volumes/Data' || fail "dry-run should list Data"
-printf '%s\n' "$out" | grep -Fq 'mdutil -i off' || fail "dry-run should show mdutil -i off"
-printf '%s\n' "$out" | grep -Fq '.metadata_never_index' || fail "dry-run should show marker path"
+grep -Fq '/System/Volumes/Data' <<< "$out" || fail "dry-run should list Data"
+grep -Fq 'mdutil -i off' <<< "$out" || fail "dry-run should show mdutil -i off"
+grep -Fq '.metadata_never_index' <<< "$out" || fail "dry-run should show marker path"
 [[ ! -e "$MARKER_PATH" ]] || fail "dry-run must not create marker"
 if [[ -f "$STATE/mdutil.log" ]]; then
   fail "dry-run must not invoke mock mdutil"
@@ -207,7 +207,7 @@ fi
 # 4. 正常 apply: marker 作成 → 両方 disabled、log に両 volume
 reset_state
 out="$(run_script apply 2>&1)" || fail "apply should succeed on mock"
-printf '%s\n' "$out" | grep -Fq 'Indexing disabled' || fail "apply output should show disabled"
+grep -Fq 'Indexing disabled' <<< "$out" || fail "apply output should show disabled"
 [[ -e "$MARKER_PATH" ]] || fail "apply should create marker"
 grep -Fq -- '-i off /' "$STATE/mdutil.log" || fail "should call -i off /"
 grep -Fq -- '-i off /System/Volumes/Data' "$STATE/mdutil.log" || fail "should call -i off Data"
@@ -259,7 +259,7 @@ reset_state
 printf 'disabled\n' > "$STATE/status_root"
 printf 'disabled\n' > "$STATE/status_System_Volumes_Data"
 out="$(SPOTLIGHT_EUID=501 run_script status 2>&1)" || fail "status should work without root"
-printf '%s\n' "$out" | grep -c 'Indexing disabled' | grep -qx 2 || fail "status should show both"
+[[ "$(grep -c 'Indexing disabled' <<< "$out" || true)" == "2" ]] || fail "status should show both"
 pass "status-without-root"
 
 # 10. verify は enabled で失敗

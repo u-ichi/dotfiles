@@ -1,3 +1,0 @@
-minimum-release-age=10080
-block-exotic-subdeps=true
-trust-policy=no-downgrade

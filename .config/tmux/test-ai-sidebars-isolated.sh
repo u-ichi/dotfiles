@@ -52,7 +52,7 @@ sidebar_version() {
 window_exists() {
   local target="$1"
 
-  tmux_i list-windows -F '#{window_id}' | grep -Fxq "$target"
+  grep -Fxq "$target" < <(tmux_i list-windows -F '#{window_id}')
 }
 
 wait_for_sidebar() {
@@ -133,7 +133,7 @@ fi
 
 for key in c h v '"' %; do
   binding="$(prefix_binding "$key")"
-  if ! printf '%s\n' "$binding" | grep -q '#{pane_current_path}'; then
+  if ! grep -q '#{pane_current_path}' <<< "$binding"; then
     echo "ERROR: prefix+$key does not inherit pane_current_path" >&2
     printf '%s\n' "$binding" >&2
     exit 1
@@ -147,7 +147,7 @@ for expected_fragment in \
   'split-window -v -c "#{pane_current_path}" -p 50' \
   'select-pane -L'
 do
-  if ! printf '%s\n' "$new_window_binding" | grep -q -- "$expected_fragment"; then
+  if ! grep -q -- "$expected_fragment" <<< "$new_window_binding"; then
     echo "ERROR: prefix+c does not create the expected 4-pane work layout" >&2
     printf '%s\n' "$new_window_binding" >&2
     exit 1
@@ -155,28 +155,28 @@ do
 done
 
 client_hook="$(tmux_i show-hooks -g client-attached)"
-if ! printf '%s\n' "$client_hook" | grep -q 'ensure-ai-sidebars.sh'; then
+if ! grep -q 'ensure-ai-sidebars.sh' <<< "$client_hook"; then
   echo "ERROR: client-attached hook does not create sidebars" >&2
   printf '%s\n' "$client_hook" >&2
   exit 1
 fi
 
 new_window_hook="$(tmux_i show-hooks -g after-new-window)"
-if ! printf '%s\n' "$new_window_hook" | grep -q 'ensure-ai-sidebars.sh'; then
+if ! grep -q 'ensure-ai-sidebars.sh' <<< "$new_window_hook"; then
   echo "ERROR: after-new-window hook does not create sidebars" >&2
   printf '%s\n' "$new_window_hook" >&2
   exit 1
 fi
 
 kill_pane_hook="$(tmux_i show-hooks -g after-kill-pane)"
-if ! printf '%s\n' "$kill_pane_hook" | grep -q 'cleanup-ai-sidebars.sh'; then
+if ! grep -q 'cleanup-ai-sidebars.sh' <<< "$kill_pane_hook"; then
   echo "ERROR: after-kill-pane hook does not clean up orphan sidebars" >&2
   printf '%s\n' "$kill_pane_hook" >&2
   exit 1
 fi
 
 pane_exited_hook="$(tmux_i show-hooks -g pane-exited)"
-if ! printf '%s\n' "$pane_exited_hook" | grep -q 'cleanup-ai-sidebars.sh'; then
+if ! grep -q 'cleanup-ai-sidebars.sh' <<< "$pane_exited_hook"; then
   echo "ERROR: pane-exited hook does not clean up orphan sidebars (shell exit path)" >&2
   printf '%s\n' "$pane_exited_hook" >&2
   exit 1
@@ -228,7 +228,7 @@ if ! fish -c "source '$SCRIPT_DIR/../fish/functions/ai-panes-sidebar.fish'; test
   exit 1
 fi
 
-if fish -c "source '$SCRIPT_DIR/../fish/functions/__ai_pane_title_sync.fish'; functions __ai_pane_title_sync_codex_watch" | grep -q 'exec command fish'; then
+if grep -q 'exec command fish' < <(fish -c "source '$SCRIPT_DIR/../fish/functions/__ai_pane_title_sync.fish'; functions __ai_pane_title_sync_codex_watch"); then
   echo "ERROR: Codex title watcher reload must not spawn /usr/bin/command wrapper" >&2
   exit 1
 fi
@@ -432,7 +432,7 @@ sidebar_output=""
 bridge_task_seen=0
 for _ in {1..30}; do
   sidebar_output="$(tmux_i capture-pane -p -t "$sidebar_pane")"
-  if printf '%s\n' "$sidebar_output" | grep -Fq "active bridge task"; then
+  if grep -Fq "active bridge task" <<< "$sidebar_output"; then
     bridge_task_seen=1
     break
   fi
@@ -443,7 +443,7 @@ if [ "$bridge_task_seen" -ne 1 ]; then
   printf '%s\n' "$sidebar_output" >&2
   exit 1
 fi
-if printf '%s\n' "$sidebar_output" | grep -Fq "stale fixed title"; then
+if grep -Fq "stale fixed title" <<< "$sidebar_output"; then
   echo "ERROR: sidebar should hide fixed title while tmux-bridge task is active" >&2
   printf '%s\n' "$sidebar_output" >&2
   exit 1
@@ -461,7 +461,7 @@ sidebar_output=""
 sidebar_title_seen=0
 for _ in {1..30}; do
   sidebar_output="$(tmux_i capture-pane -p -t "$sidebar_pane")"
-  if printf '%s\n' "$sidebar_output" | grep -Fq "plain sidebar title"; then
+  if grep -Fq "plain sidebar title" <<< "$sidebar_output"; then
     sidebar_title_seen=1
     break
   fi
@@ -472,7 +472,7 @@ if [ "$sidebar_title_seen" -ne 1 ]; then
   printf '%s\n' "$sidebar_output" >&2
   exit 1
 fi
-if printf '%s\n' "$sidebar_output" | grep -Fq "worker1"; then
+if grep -Fq "worker1" <<< "$sidebar_output"; then
   echo "ERROR: sidebar retained a cleared tmux-bridge name" >&2
   printf '%s\n' "$sidebar_output" >&2
   exit 1
