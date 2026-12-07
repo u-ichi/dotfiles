@@ -9,10 +9,8 @@ source "$SCRIPT_DIR/lib/copy.sh"
 source "$SCRIPT_DIR/lib/defaults.sh"
 source "$SCRIPT_DIR/lib/docker.sh"
 source "$SCRIPT_DIR/lib/aws.sh"
-source "$SCRIPT_DIR/lib/terraform.sh"
-source "$SCRIPT_DIR/lib/node.sh"
+source "$SCRIPT_DIR/lib/mise.sh"
 source "$SCRIPT_DIR/lib/herdr.sh"
-source "$SCRIPT_DIR/lib/gws.sh"
 source "$SCRIPT_DIR/lib/python.sh"
 source "$SCRIPT_DIR/lib/playwright.sh"
 source "$SCRIPT_DIR/lib/maintenance.sh"
@@ -20,8 +18,183 @@ source "$SCRIPT_DIR/lib/backlog.sh"
 source "$SCRIPT_DIR/lib/orca.sh"
 source "$SCRIPT_DIR/lib/antigravity.sh"
 source "$SCRIPT_DIR/lib/admin.sh"
+source "$SCRIPT_DIR/lib/doctor.sh"
 
-MODE="${1:-all}"
+# 利用可能な MODE と説明の一覧（usage・バリデーション・lint の基準）
+INSTALL_MODES=(
+  "all:全設定の同期とパッケージ更新（sudo・maintenance・drift-check を除く）"
+  "check:設定・ツール・LaunchAgent の差分と健全性を読み取り専用で検査 [--summary]"
+  "doctor:check の別名 [--summary]"
+  "diff:管理対象ファイルの差分 (diff -u) を表示 [filter]"
+  "pull:実機の設定ファイルをリポジトリへ逆同期 <target>..."
+  "config:指定グループの設定ファイルのみコピー（引数なしで一覧表示）[group...]"
+  "drift-check:読み取り専用の日次ドリフト通知 LaunchAgent を登録"
+  "sudo:管理者権限が要る cask と mkcert ローカル CA を導入"
+  "brew:Brewfile 登録済みの formula・cask を個別導入 <pkg>..."
+  "antigravity:Antigravity CLI を導入"
+  "orca:Orca フォント・設定を同期"
+  "herdr:Herdr 本体・設定・plugin を同期"
+  "mise:mise グローバルツール・言語ランタイムを同期 [--upgrade [--write-lock]]"
+  "python:Python 自動化パッケージを同期"
+  "npm:npm グローバルパッケージを更新"
+  "backlog:Backlog.md を同期"
+  "playwright:Playwright Chromium を同期"
+  "vscode:VS Code 設定・拡張を同期"
+  "fish:Fish 設定・Fisher plugin を同期"
+  "karabiner:Karabiner 設定を同期して再読込"
+  "defaults:macOS defaults 設定を適用"
+  "docker:Docker 自動起動・ディスク保守を設定"
+  "maintenance:日次メンテナンス LaunchAgent を登録"
+  "spotlight:Spotlight 除外スクリプトを配布しマーカーを適用"
+)
+
+is_known_mode() {
+  local target="$1"
+  local entry name
+  for entry in "${INSTALL_MODES[@]}"; do
+    name="${entry%%:*}"
+    if [ "$name" = "$target" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+print_usage() {
+  local entry name desc
+  echo "使い方: $0 [MODE] [ARGS...] [--force]"
+  echo ""
+  echo "オプション:"
+  echo "  --force      ローカル変更がある設定ファイルも確認なしで上書きする (DOTFILES_FORCE=1)"
+  echo "  -h, --help   このヘルプを表示する"
+  echo ""
+  echo "利用可能な MODE:"
+  for entry in "${INSTALL_MODES[@]}"; do
+    name="${entry%%:*}"
+    desc="${entry#*:}"
+    printf '  %-14s %s\n' "$name" "$desc"
+  done
+}
+
+# --force は位置を問わず受け付け、残りを MODE と MODE_ARGS に分解する
+DOTFILES_FORCE="${DOTFILES_FORCE:-0}"
+POSITIONAL_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --force)
+      DOTFILES_FORCE=1
+      ;;
+    *)
+      POSITIONAL_ARGS+=("$arg")
+      ;;
+  esac
+done
+export DOTFILES_FORCE
+
+if [ "${#POSITIONAL_ARGS[@]}" -eq 0 ]; then
+  MODE="all"
+  MODE_ARGS=()
+else
+  MODE="${POSITIONAL_ARGS[0]}"
+  if [ "${#POSITIONAL_ARGS[@]}" -gt 1 ]; then
+    MODE_ARGS=("${POSITIONAL_ARGS[@]:1}")
+  else
+    MODE_ARGS=()
+  fi
+fi
+
+if [ "$MODE" = "--help" ] || [ "$MODE" = "-h" ]; then
+  print_usage
+  exit 0
+fi
+
+if ! is_known_mode "$MODE"; then
+  echo "エラー: 未知の MODE です: $MODE" >&2
+  print_usage >&2
+  exit 1
+fi
+
+configure_git_hooks() {
+  if [ -d "$SCRIPT_DIR/.git" ] || [ -f "$SCRIPT_DIR/.git" ]; then
+    local current_hooks_path
+    current_hooks_path="$(git -C "$SCRIPT_DIR" config --local --get core.hooksPath 2>/dev/null || true)"
+    if [ "$current_hooks_path" = "hooks" ]; then
+      echo "済み:     git core.hooksPath = hooks"
+    else
+      git -C "$SCRIPT_DIR" config --local core.hooksPath hooks
+      echo "設定:     git core.hooksPath = hooks"
+    fi
+  fi
+}
+
+# 指定ディレクトリを重複なく PATH の先頭へ配置する (Bash 3.2 互換・空白パス安全)
+_prepend_path_dir() {
+  local dir="$1"
+  local rest="${PATH:-}"
+  local cleaned="" entry
+  while [ -n "$rest" ]; do
+    case "$rest" in
+      *:*)
+        entry="${rest%%:*}"
+        rest="${rest#*:}"
+        ;;
+      *)
+        entry="$rest"
+        rest=""
+        ;;
+    esac
+    [ -z "$entry" ] && continue
+    [ "$entry" = "$dir" ] && continue
+    if [ -n "$cleaned" ]; then
+      cleaned="$cleaned:$entry"
+    else
+      cleaned="$entry"
+    fi
+  done
+  if [ -n "$cleaned" ]; then
+    PATH="$dir:$cleaned"
+  else
+    PATH="$dir"
+  fi
+  export PATH
+}
+
+# mise shims と npm グローバル配置先を現在のプロセス PATH / NODE_PATH へ反映する。
+# 同一プロセス内の後続処理や launchd 経由の実行でも、シェル再起動なしで
+# mise 管理バイナリ・npm グローバル CLI を参照できるようにする。
+# オプション: --existing-only (読み取り専用検査向けに既存ディレクトリのみ追加)
+ensure_mise_runtime_path() {
+  local existing_only=0
+  if [ "${1:-}" = "--existing-only" ]; then
+    existing_only=1
+  fi
+
+  local mise_shims="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"
+  local npm_global_bin="$HOME/.local/share/npm-global/bin"
+  local npm_global_lib="$HOME/.local/share/npm-global/lib/node_modules"
+
+  # npm-global/bin → mise/shims の順に先頭へ積むことで
+  # mise/shims -> npm-global/bin -> 既存 PATH の優先順を維持する
+  if [ "$existing_only" -eq 0 ] || [ -d "$npm_global_bin" ]; then
+    _prepend_path_dir "$npm_global_bin"
+  fi
+  if [ "$existing_only" -eq 0 ] || [ -d "$mise_shims" ]; then
+    _prepend_path_dir "$mise_shims"
+  fi
+
+  if [ "$existing_only" -eq 0 ] || [ -d "$npm_global_lib" ]; then
+    case ":${NODE_PATH:-}:" in
+      *":$npm_global_lib:"*) ;;
+      *)
+        if [ -n "${NODE_PATH:-}" ]; then
+          export NODE_PATH="$npm_global_lib:$NODE_PATH"
+        else
+          export NODE_PATH="$npm_global_lib"
+        fi
+        ;;
+    esac
+  fi
+}
 
 update_npm_globals() {
   local npmfile="$SCRIPT_DIR/Npmfile"
@@ -39,10 +212,11 @@ update_npm_globals() {
   fi
 }
 
-# Brewfileに登録した非公式formulaだけを信頼対象にする。
+# Brewfile に登録した非公式 formula だけを信頼対象にする。
 trust_brewfile_formulas() {
   local formula
   while IFS= read -r formula; do
+    [ -z "$formula" ] && continue
     brew trust --formula "$formula"
   done < <(sed -n "s/^brew '\([^']*\/[^']*\/[^']*\)'$/\1/p" "$1")
 }
@@ -63,24 +237,30 @@ sync_homebrew() {
   brew trust --tap u-ichi/tap 2>/dev/null || true
 
   trust_brewfile_formulas "$SCRIPT_DIR/Brewfile"
+  trust_brewfile_casks "$SCRIPT_DIR/Brewfile"
 
   # インストーラ形式の cask は導入・更新で sudo を求めるため外し、./install.sh sudo に任せる
   tap_brewfile_taps "$SCRIPT_DIR/Brewfile"
   local admin_casks=()
   local cask
   while IFS= read -r cask; do
-    admin_casks+=("$cask")
+    [ -n "$cask" ] && admin_casks+=("$cask")
   done < <(list_admin_casks "$SCRIPT_DIR/Brewfile")
   mkdir -p "$SCRIPT_DIR/tmp"
   local brewfile
   brewfile="$(mktemp "$SCRIPT_DIR/tmp/brew-all.XXXXXX")"
   # 初回は macOS 標準の Bash 3.2 で動くため、空配列でも unbound にならない形で展開する
   write_brewfile_without_casks "$SCRIPT_DIR/Brewfile" "$brewfile" ${admin_casks[@]+"${admin_casks[@]}"}
-  brew bundle --file="$brewfile"
+  local bundle_rc=0
+  if ! brew bundle --file="$brewfile"; then
+    bundle_rc=1
+    echo "警告:     brew bundle の一部が失敗しました（後続の同期は継続します）" >&2
+  fi
   rm -f "$brewfile"
-  report_missing_admin_casks ${admin_casks[@]+"${admin_casks[@]}"}
+  report_admin_cask_status ${admin_casks[@]+"${admin_casks[@]}"}
   brew cleanup
   echo ""
+  return "$bundle_rc"
 }
 
 # Homebrew Cask の codex バイナリは quarantine + notarization 未対応で
@@ -104,7 +284,7 @@ fix_codex_quarantine() {
 
   local cask_dir
   cask_dir="$(dirname "$cask_bin")"
-  if ! xattr -l "$cask_dir" 2>/dev/null | grep -q 'com.apple.quarantine'; then
+  if ! grep -q 'com.apple.quarantine' < <(xattr -l "$cask_dir" 2>/dev/null); then
     echo "済み:     codex quarantine なし"
     return 0
   fi
@@ -120,19 +300,11 @@ fix_codex_quarantine() {
 }
 
 sync_fish_files() {
-  for entry in "${COPY_ENTRIES[@]}"; do
-    local src="${entry%%:*}"
-    local dest="${entry#*:}"
-    if [[ "$src" == .config/fish/* ]]; then
-      copy_item "$src" "$dest"
-    fi
-  done
+  sync_copy_group fish
 }
 
 sync_vscode_files() {
-  copy_item \
-    ".config/vscode/settings.json" \
-    "$HOME/Library/Application Support/Code/User/settings.json"
+  sync_copy_group vscode
 }
 
 sync_vscode_extensions() {
@@ -175,18 +347,19 @@ reload_karabiner() {
 # karabiner.json をコピーし、内容が変わったときだけ Karabiner を reload する。
 sync_karabiner() {
   local dest_json="$HOME/.config/karabiner/karabiner.json"
-  local before="" after=""
+  local before="" after="" copy_rc=0
   [ -f "$dest_json" ] && before="$(shasum "$dest_json" 2>/dev/null | awk '{print $1}')"
 
-  copy_item ".config/karabiner" "$HOME/.config/karabiner"
+  copy_item ".config/karabiner" "$HOME/.config/karabiner" || copy_rc=$?
 
   [ -f "$dest_json" ] && after="$(shasum "$dest_json" 2>/dev/null | awk '{print $1}')"
 
   if [ "$before" != "$after" ]; then
     reload_karabiner
-  else
+  elif [ "$copy_rc" -eq 0 ]; then
     echo "済み:     Karabiner 設定変更なし (reload 不要)"
   fi
+  return "$copy_rc"
 }
 
 restore_fisher_plugins() {
@@ -205,30 +378,99 @@ restore_fisher_plugins() {
   echo ""
 }
 
-# 指定したformula・caskだけをBrewfileから適用する。
+# === 個別 MODE ディスパッチ ===
+
+if [ "$MODE" = "check" ]; then
+  ensure_mise_runtime_path --existing-only
+  check_rc=0
+  run_dotfiles_check ${MODE_ARGS[@]+"${MODE_ARGS[@]}"} || check_rc=$?
+  exit "$check_rc"
+fi
+
+if [ "$MODE" = "doctor" ]; then
+  ensure_mise_runtime_path --existing-only
+  doctor_rc=0
+  run_dotfiles_check ${MODE_ARGS[@]+"${MODE_ARGS[@]}"} || doctor_rc=$?
+  exit "$doctor_rc"
+fi
+
+if [ "$MODE" = "diff" ]; then
+  diff_rc=0
+  diff_copy_files ${MODE_ARGS[@]+"${MODE_ARGS[@]}"} || diff_rc=$?
+  exit "$diff_rc"
+fi
+
+if [ "$MODE" = "pull" ]; then
+  if [ "${#MODE_ARGS[@]}" -eq 0 ]; then
+    echo "使い方: $0 pull <グループ名 | リポジトリ相対パス | 配置先パス>..." >&2
+    exit 1
+  fi
+  pull_rc=0
+  for target in "${MODE_ARGS[@]}"; do
+    pull_copy_target "$target" || pull_rc=1
+  done
+  exit "$pull_rc"
+fi
+
+if [ "$MODE" = "config" ]; then
+  if [ "${#MODE_ARGS[@]}" -eq 0 ]; then
+    echo "利用可能な設定グループ:"
+    list_copy_groups | sed 's/^/  /'
+    exit 0
+  fi
+  config_rc=0
+  for group in "${MODE_ARGS[@]}"; do
+    sync_copy_group "$group" || config_rc=1
+  done
+  exit "$config_rc"
+fi
+
+if [ "$MODE" = "drift-check" ]; then
+  echo "=== 日次ドリフト通知 LaunchAgent 設定同期 ==="
+  install_dotfiles_drift_check
+  echo "完了しました"
+  exit 0
+fi
+
+# 指定した formula・cask だけを Brewfile から適用する。
 if [ "$MODE" = "brew" ]; then
-  shift
-  if [ "$#" -eq 0 ]; then
+  if [ "${#MODE_ARGS[@]}" -eq 0 ]; then
     echo "使い方: $0 brew <Brewfileに登録したformula・cask>..." >&2
     exit 1
   fi
   mkdir -p "$SCRIPT_DIR/tmp"
   selected_brewfile="$(mktemp "$SCRIPT_DIR/tmp/brew-selected.XXXXXX")"
   trap 'rm -f "$selected_brewfile"' EXIT
-  grep '^cask_args ' "$SCRIPT_DIR/Brewfile" > "$selected_brewfile" || true
-  for package in "$@"; do
+  grep -E '^(cask_args|tap) ' "$SCRIPT_DIR/Brewfile" > "$selected_brewfile" || true
+  for package in "${MODE_ARGS[@]}"; do
     if ! grep -Fx -e "brew '$package'" -e "cask '$package'" "$SCRIPT_DIR/Brewfile" >> "$selected_brewfile"; then
       echo "エラー: Brewfile に $package が登録されていません" >&2
       exit 1
     fi
   done
+  if command -v brew &>/dev/null && command -v jq &>/dev/null; then
+    brew_admin_casks=()
+    while IFS= read -r cask; do
+      [ -n "$cask" ] && brew_admin_casks+=("$cask")
+    done < <(list_admin_casks "$selected_brewfile")
+    if [ "${#brew_admin_casks[@]}" -gt 0 ]; then
+      if [ "$DOTFILES_FORCE" != "1" ]; then
+        echo "エラー: 管理者権限が要る cask が含まれています: ${brew_admin_casks[*]}" >&2
+        echo "        ./install.sh sudo で導入するか、個別実行する場合は --force を付けてください" >&2
+        exit 1
+      fi
+      echo "警告:   管理者権限が要る cask を --force で続行します: ${brew_admin_casks[*]}" >&2
+    fi
+  fi
   trust_brewfile_formulas "$selected_brewfile"
+  trust_brewfile_casks "$selected_brewfile"
   brew bundle --file="$selected_brewfile" --no-upgrade
   exit 0
 fi
 
 # 管理者権限が要る導入だけを実行する（パスワードは最初の 1 回だけ求める）
 if [ "$MODE" = "sudo" ]; then
+  ensure_mise_runtime_path
   run_admin_tasks "$SCRIPT_DIR/Brewfile"
   echo "完了しました"
   exit 0
@@ -236,7 +478,6 @@ fi
 
 if [ "$MODE" = "antigravity" ]; then
   ensure_antigravity
-  sync_antigravity_settings
   echo "完了しました"
   exit 0
 fi
@@ -258,38 +499,47 @@ if [ "$MODE" = "herdr" ]; then
   exit 0
 fi
 
-if [ "$MODE" = "gws" ]; then
-  echo "=== Google Workspace CLI 同期 ==="
-  update_gws
+if [ "$MODE" = "mise" ]; then
+  if [ "${#MODE_ARGS[@]}" -eq 0 ]; then
+    ensure_mise_tools
+  elif [ "${MODE_ARGS[0]}" = "--upgrade" ]; then
+    if [ "${#MODE_ARGS[@]}" -gt 1 ]; then
+      upgrade_mise_tools "${MODE_ARGS[@]:1}"
+    else
+      upgrade_mise_tools
+    fi
+  else
+    echo "エラー: mise MODE の未知の引数です: ${MODE_ARGS[*]}" >&2
+    echo "使い方: $0 mise [--upgrade [--write-lock]]" >&2
+    exit 1
+  fi
   echo "完了しました"
   exit 0
 fi
 
 if [ "$MODE" = "python" ]; then
+  ensure_mise_runtime_path
   ensure_python_tools
   echo "完了しました"
   exit 0
 fi
 
-if [ "$MODE" = "node" ]; then
-  ensure_node_versions
-  echo "完了しました"
-  exit 0
-fi
-
 if [ "$MODE" = "npm" ]; then
+  ensure_mise_runtime_path
   update_npm_globals
   echo "完了しました"
   exit 0
 fi
 
 if [ "$MODE" = "backlog" ]; then
+  ensure_mise_runtime_path
   ensure_backlog_head
   echo "完了しました"
   exit 0
 fi
 
 if [ "$MODE" = "playwright" ]; then
+  ensure_mise_runtime_path
   update_npm_globals
   ensure_playwright_chromium
   echo "完了しました"
@@ -351,11 +601,7 @@ if [ "$MODE" = "spotlight" ]; then
   exit 0
 fi
 
-if [ "$MODE" != "all" ]; then
-  echo "エラー: 未知の MODE です: $MODE"
-  echo "利用可能: all, sudo, brew, antigravity, orca, herdr, gws, python, node, npm, backlog, playwright, vscode, fish, karabiner, defaults, docker, maintenance, spotlight"
-  exit 1
-fi
+# === all モード ===
 
 echo "=== dotfiles 同期 ==="
 echo ""
@@ -370,9 +616,14 @@ fix_permissions
 echo "完了"
 echo ""
 
+# === Git hooks ===
+echo "--- Git hooks ---"
+configure_git_hooks
+echo ""
+
 # === Homebrew ===
-sync_homebrew
-sync_antigravity_settings
+ALL_BREW_FAILED=0
+sync_homebrew || ALL_BREW_FAILED=1
 
 # === Orca (起動中なら終了後の適用方法を表示) ===
 sync_orca_settings --allow-skip
@@ -384,8 +635,13 @@ echo ""
 
 # === 設定ファイルコピー ===
 echo "--- 設定ファイルコピー ---"
-sync_files
+ALL_COPY_CONFLICTS=0
+sync_files || ALL_COPY_CONFLICTS=1
 echo ""
+
+# === mise グローバルツール・言語ランタイム ===
+ensure_mise_tools
+ensure_mise_runtime_path
 
 # === Visual Studio Code extensions ===
 echo "--- Visual Studio Code 拡張 ---"
@@ -394,7 +650,7 @@ echo ""
 
 # === Karabiner (コピー + 変更時のみ明示 reload) ===
 echo "--- Karabiner ---"
-sync_karabiner
+sync_karabiner || ALL_COPY_CONFLICTS=1
 echo ""
 
 # === Git ローカル設定 ===
@@ -419,11 +675,6 @@ echo ""
 # === AWS config ===
 echo "--- AWS config ---"
 assemble_aws_config
-echo ""
-
-# === Google Workspace CLI ===
-echo "--- Google Workspace CLI ---"
-update_gws
 echo ""
 
 # === Claude Code (ネイティブインストーラー) ===
@@ -462,28 +713,15 @@ ensure_herdr
 sync_herdr_plugins_for_all
 echo ""
 
-# === mkcert (ローカル TLS 証明書) ===
+# === mkcert (ローカル TLS 証明書 CA 登録確認) ===
 echo "--- mkcert ---"
-if command -v mkcert &>/dev/null; then
-  echo "済み:     mkcert"
-else
-  echo "インストール: mkcert"
-  brew install mkcert
-fi
-# ローカル CA のシステム登録は sudo が要るため ./install.sh sudo で行う
+# mkcert 本体バイナリは mise で導入済み。ローカル CA のシステム登録は sudo が要るため ./install.sh sudo で行う
 if mkcert_ca_installed; then
   echo "済み:     mkcert ローカル CA"
 else
   echo "スキップ: mkcert ローカル CA は未登録。./install.sh sudo で登録する"
 fi
-
-# === Terraform (tfenv) ===
-echo "--- Terraform ---"
-ensure_terraform_latest
 echo ""
-
-# === Node.js の版 (mise) ===
-ensure_node_versions
 
 # === npm グローバルパッケージ ===
 update_npm_globals
@@ -514,7 +752,18 @@ ensure_docker_autostart
 install_docker_disk_maintenance
 echo ""
 
-# 日次メンテナンス LaunchAgent は停止中のため自動登録しない (登録は ./install.sh maintenance で明示的に行う)
+# 日次メンテナンス / ドリフト通知 LaunchAgent は自動登録しない
+# (登録は ./install.sh maintenance または ./install.sh drift-check で明示的に行う)
+
+if [ "$ALL_BREW_FAILED" -ne 0 ] || [ "$ALL_COPY_CONFLICTS" -ne 0 ]; then
+  if [ "$ALL_BREW_FAILED" -ne 0 ]; then
+    echo "注意:     brew bundle の一部が失敗しました。上のログを確認して個別に対処してください" >&2
+  fi
+  if [ "$ALL_COPY_CONFLICTS" -ne 0 ]; then
+    echo "注意:     保護スキップされた設定ファイルがあります。./install.sh diff で差分を確認してください" >&2
+  fi
+  exit 1
+fi
 
 echo "完了しました"
 echo "以降も ./install.sh で設定ファイルコピーとパッケージを同期してください"

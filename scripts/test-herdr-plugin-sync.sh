@@ -55,7 +55,7 @@ write_version_mismatch_state() {
 assert_contains() {
   local text="$1"
   local expected="$2"
-  printf '%s\n' "$text" | grep -Fq -- "$expected"
+  grep -Fq -- "$expected" <<< "$text"
 }
 
 run_capture() {

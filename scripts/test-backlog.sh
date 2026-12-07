@@ -38,7 +38,7 @@ pass() {
 assert_contains() {
   local text="$1"
   local expected="$2"
-  printf '%s\n' "$text" | grep -Fq -- "$expected" || fail "出力に '$expected' がありません"
+  grep -Fq -- "$expected" <<< "$text" || fail "出力に '$expected' がありません"
 }
 
 write_patch() {

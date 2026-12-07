@@ -11,29 +11,41 @@ lint_errors=0
 
 # ShellCheck
 if command -v shellcheck &>/dev/null; then
-  for f in $(echo "$staged_files" | grep -E '\.sh$' || true); do
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
     shellcheck -x "$SCRIPT_DIR/$f" || lint_errors=$((lint_errors + 1))
-  done
+  done < <(printf '%s\n' "$staged_files" | grep -E '\.sh$' || true)
 fi
 
 # Fish 構文チェック
 if command -v fish &>/dev/null; then
-  for f in $(echo "$staged_files" | grep -E '\.fish$' || true); do
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
     fish --no-execute "$SCRIPT_DIR/$f" || lint_errors=$((lint_errors + 1))
-  done
+  done < <(printf '%s\n' "$staged_files" | grep -E '\.fish$' || true)
 fi
 
 # TOML
 if command -v taplo &>/dev/null; then
-  for f in $(echo "$staged_files" | grep -E '\.toml$' || true); do
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
     taplo check "$SCRIPT_DIR/$f" || lint_errors=$((lint_errors + 1))
-  done
+  done < <(printf '%s\n' "$staged_files" | grep -E '\.toml$' || true)
 fi
 
 # JSON
-for f in $(echo "$staged_files" | grep -E '\.json$' || true); do
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
   python3 -m json.tool "$SCRIPT_DIR/$f" > /dev/null || lint_errors=$((lint_errors + 1))
-done
+done < <(printf '%s\n' "$staged_files" | grep -E '\.json$' || true)
+
+# plist (macOS の plutil がある場合のみ)
+if command -v plutil &>/dev/null; then
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    plutil -lint "$SCRIPT_DIR/$f" > /dev/null || lint_errors=$((lint_errors + 1))
+  done < <(printf '%s\n' "$staged_files" | grep -E '\.plist$' || true)
+fi
 
 if [ "$lint_errors" -gt 0 ]; then
   echo ""
@@ -52,50 +64,50 @@ while IFS= read -r file; do
   [ -z "$file" ] && continue
 
   # バイナリファイルはスキップ
-  if git diff --cached --numstat -- "$file" | grep -q "^-"; then
+  if grep -q "^-" < <(git diff --cached --numstat -- "$file"); then
     continue
   fi
 
   content=$(git show ":$file" 2>/dev/null) || continue
 
   # SSH 秘密鍵
-  if echo "$content" | grep -qE "^-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"; then
+  if grep -qE "^-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----" <<< "$content"; then
     echo "ERROR: SSH 秘密鍵を検出: $file"
     errors=$((errors + 1))
   fi
 
   # AWS アクセスキー
-  if echo "$content" | grep -qE "AKIA[0-9A-Z]{16}"; then
+  if grep -qE "AKIA[0-9A-Z]{16}" <<< "$content"; then
     echo "ERROR: AWS アクセスキーを検出: $file"
     errors=$((errors + 1))
   fi
 
   # GitHub トークン
-  if echo "$content" | grep -qE "(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36,}"; then
+  if grep -qE "(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36,}" <<< "$content"; then
     echo "ERROR: GitHub トークンを検出: $file"
     errors=$((errors + 1))
   fi
 
   # Slack トークン
-  if echo "$content" | grep -qE "xox[bpors]-[0-9A-Za-z-]+"; then
+  if grep -qE "xox[bpors]-[0-9A-Za-z-]+" <<< "$content"; then
     echo "ERROR: Slack トークンを検出: $file"
     errors=$((errors + 1))
   fi
 
   # Google API キー
-  if echo "$content" | grep -qE "AIza[0-9A-Za-z_-]{35}"; then
+  if grep -qE "AIza[0-9A-Za-z_-]{35}" <<< "$content"; then
     echo "ERROR: Google API キーを検出: $file"
     errors=$((errors + 1))
   fi
 
   # Stripe キー
-  if echo "$content" | grep -qE "(sk|pk)_(test|live)_[0-9a-zA-Z]{24,}"; then
+  if grep -qE "(sk|pk)_(test|live)_[0-9a-zA-Z]{24,}" <<< "$content"; then
     echo "ERROR: Stripe キーを検出: $file"
     errors=$((errors + 1))
   fi
 
   # 汎用パスワード・シークレット代入（コメント行は除外）
-  if echo "$content" | grep -vE "^\s*(#|//|--)" | grep -qiE "(password|passwd|secret|api_key|apikey|access_token)\s*=\s*[\"'][^\"']+[\"']"; then
+  if grep -qiE "(password|passwd|secret|api_key|apikey|access_token)\s*=\s*[\"'][^\"']+[\"']" < <(grep -vE "^\s*(#|//|--)" <<< "$content" || true); then
     echo "WARNING: パスワード/シークレットの代入を検出: $file"
     errors=$((errors + 1))
   fi

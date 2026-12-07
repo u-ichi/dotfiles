@@ -1,11 +1,66 @@
 # mise のグローバル設定 (コピー先: ~/.config/mise/config.toml)
 # repo 側のファイル名を config.toml にすると、この repo の checkout 内で mise が project 設定として拾い
 # 「is not trusted」警告を出すため、global.toml の名前で置く。
-# Node.js の版は Nodefile で導入し、プロジェクトの .node-version / .nvmrc で切り替える。
-# [tools] は置かない。版指定の無い場所では shims が PATH 上の次の node (Homebrew) へ fallback する。
+# CLI ツールと言語ランタイムをここで一元管理し、導入・更新は ./install.sh mise [--upgrade] で行う。
 
 [settings]
-# mise は .node-version / .nvmrc などの言語固有の版ファイルを既定では読まないため、node だけ有効にする。
-idiomatic_version_file_enable_tools = ["node"]
-# 未導入の版を要求された時に自動ダウンロードしない。導入は Nodefile と ./install.sh node に限定する。
+# プロジェクトの .node-version / .nvmrc / .terraform-version を自動認識する
+idiomatic_version_file_enable_tools = ["node", "terraform"]
+# 未導入の版を要求された時に自動ダウンロードしない。導入は global.toml と ./install.sh mise に限定する
 not_found_auto_install = false
+# グローバルロックファイル (~/.config/mise/mise.lock) で版・チェックサム・URL を固定する
+lockfile = true
+lockfile_platforms = ["macos-arm64"]
+
+[env]
+# Npmfile で導入したグローバルパッケージを Node.js の版切替を跨いで解決する
+NODE_PATH = "{{env.HOME}}/.local/share/npm-global/lib/node_modules"
+
+[tools]
+# === 言語ランタイム・ビルドツール ===
+# 配列先頭 (26) をプロジェクト外の既定版とし、プロジェクトの .node-version / .nvmrc で 24.19.0 / 22 へ切り替える
+node = ["26", "24.19.0", "22"]
+# 既存の python-site/3.14 に揃え、Homebrew の ollama 推移依存 (python@3.15) による ABI 破壊を遮断する
+python = "3.14"
+# gradle / kotlin 用の JVM。mise shim 経由で JAVA_HOME が自動注入される
+java = "temurin-21"
+bun = "latest"
+rust = "stable"
+# Herdr の vendored libghostty-vt は Zig 0.15.2 固定
+zig = "0.15.2"
+gradle = "latest"
+kotlin = "latest"
+
+# === クラウド・インフラ ===
+# macOS .pkg 展開時に同梱 Python dylib を PATH に露出させないため symlink_bins を有効にする
+"aqua:aws/aws-cli" = { version = "latest", symlink_bins = true }
+# aws-sam-cli は依存 watchdog==4.0.2 に Python 3.14 wheel が無く mise --no-build で失敗するため Brewfile に残留
+cloudflared = "latest"
+gitleaks = "latest"
+infracost = "latest"
+terraform = "latest"
+tflint = "latest"
+trivy = "latest"
+
+# === 開発・CLI ツール ===
+cargo-nextest = "latest"
+# ccusage は mise 側で sidecar lockdir を生成するため、単一 global.lock を保つ目的で Npmfile 管理とする
+"github:Dicklesworthstone/coding_agent_session_search" = { version = "latest", platforms = { macos-arm64 = { asset_pattern = "cass-darwin-arm64.tar.gz" } } }
+direnv = "latest"
+docker-compose = "latest"
+fzf = "latest"
+gh = "latest"
+glow = "latest"
+"github:googleworkspace/cli" = { version = "latest", platforms = { macos-arm64 = { asset_pattern = "*aarch64-apple-darwin.tar.gz" } } }
+# gtop は依存 blessed-contrib の不正 semver (~>=4.17.21) を mise lockfile が拒否するため Npmfile 管理とする
+just = "latest"
+mkcert = "latest"
+# 既定の vfox ではなく aqua バックエンドを明示し、公式の自己完結 tarball を直接取得する
+"aqua:neovim/neovim" = "latest"
+pnpm = "latest"
+ripgrep = "latest"
+shellcheck = "latest"
+shfmt = "latest"
+taplo = "latest"
+uv = "latest"
+yq = "latest"

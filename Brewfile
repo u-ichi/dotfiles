@@ -3,68 +3,32 @@ cask_args appdir: "/Applications"
 # === 非公式 tap ===
 # Homebrew 公式に無い macOS アプリ用の tap
 # cask の追加・更新は dotfiles 側の pkg-add / cask-update skill で行う
-tap 'dicklesworthstone/tap'
 tap 'u-ichi/tap'
 tap 'manaflow-ai/cmux'
-tap 'terraform-linters/tap'
 
-# === CLI: クラウド・インフラ ===
-brew 'awscli'
-brew 'aws-sam-cli'
-brew 'cloudflared'
-brew 'gitleaks'
-brew 'infracost'
-brew 'tfenv'
-brew 'trivy'
-
-# === CLI: 開発ツール ===
+# === CLI ===
+# 開発系 CLI ツールと言語ランタイム (Node.js / Python / Java / Rust / Zig / Terraform / tflint / gws 等) は
+# .config/mise/global.toml (./install.sh mise) で管理する。
+# Brewfile にはシェル起動基盤・OS 依存のネイティブツール・C ライブラリ・mise 本体のみを残す。
 cask 'antigravity-cli'
+# aws-sam-cli は依存 watchdog==4.0.2 に Python 3.14 wheel が無く mise --no-build 非対応のため残留
+brew 'aws-sam-cli'
 brew 'bash'
-brew 'bun'
-brew 'cargo-nextest'
-brew 'ccusage'
-brew 'dicklesworthstone/tap/cass'
-brew 'direnv'
-brew 'docker-compose'
-brew 'fish'
-brew 'fzf'
+brew 'blueutil'
 brew 'ffmpeg'
+brew 'fish'
 # u1macmini の GitHub Actions runner で、Linux 向けのスクリプトのテストが使う
 brew 'flock'
-brew 'gh'
 brew 'git'
 brew 'git-lfs'
-brew 'googleworkspace-cli'
-brew 'gradle'
-brew 'just'
-brew 'kotlin'
-brew 'mise'
-brew 'mkcert'
-brew 'neovim'
-# Playwright の import 可能な Node.js package は Npmfile で管理する。
-# Homebrew 側は実行基盤の node を管理する（`playwright` formula は存在しない）。
-brew 'node'
-brew 'pnpm'
-brew 'poppler'
-brew 'ripgrep'
-brew 'rust'
-brew 'shellcheck'
-brew 'shfmt'
-brew 'sqlite'
-brew 'taplo'
-brew 'uv'
-brew 'yq'
-brew 'zig@0.15'
-
-# === CLI: システム・ユーティリティ ===
-brew 'blueutil'
-brew 'glow'
-brew 'gtop'
 # herdr は公式 installer 管理 (install.sh 参照)。Homebrew formula は
 # `herdr update --handoff` (live handoff 更新) の対象外のため brew では入れない。
 brew 'htop'
+brew 'mise'
 brew 'ollama'
+brew 'poppler'
 brew 'pstree'
+brew 'sqlite'
 brew 'terminal-notifier'
 brew 'tmux'
 brew 'wget'
@@ -76,10 +40,10 @@ cask 'cursor'
 cask 'docker-desktop'
 cask 'ghostty'
 cask 'github'
+cask 'rex-app'
 cask 'session-manager-plugin'
 cask 'visual-studio-code'
 cask 'gcloud-cli'
-cask 'terraform-linters/tap/tflint'
 
 # === GUI: ブラウザ・コミュニケーション ===
 cask 'google-chrome'

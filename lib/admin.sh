@@ -21,8 +21,9 @@ target_writable() {
 }
 
 # Brewfile の cask のうち、導入・更新で sudo を求めるものを出力する。
-# 対象は、インストーラ (pkg / installer) で入るものと、置き先に書き込めない場所を含むもの
-# (例: Docker Desktop の /usr/local/bin)。通常の brew bundle から外す。
+# 対象は、インストーラ (pkg / installer) で入るもの、uninstall に sudo: true を持つもの、
+# 置き先や uninstall.delete / rmdir に書き込めない場所を含むもの
+# (例: Docker Desktop の /usr/local/bin、iStat Menus の /Library/LaunchDaemons)。通常の brew bundle から外す。
 list_admin_casks() {
   local brewfile="$1"
   local casks=()
@@ -31,11 +32,17 @@ list_admin_casks() {
     casks+=("$cask")
   done < <(sed -n "s/^cask '\([^']*\)'$/\1/p" "$brewfile")
   [ "${#casks[@]}" -eq 0 ] && return 0
-  # インストーラ形式は置き先を空で、それ以外は置き先を 1 行ずつ「cask<TAB>置き先」で出す
+  # インストーラ形式・sudo 明示は置き先を空で、それ以外は対象パスを 1 行ずつ「cask<TAB>パス」で出す
   brew info --cask --json=v2 "${casks[@]}" \
     | jq -r '.casks[] | .full_token as $token
         | if ([.artifacts[] | objects | keys[]] | any(. == "pkg" or . == "installer")) then "\($token)\t"
-          else ([.artifacts[] | .. | objects | .target? | if type == "object" then .path? else . end | strings] | unique | .[] | "\($token)\t\(.)")
+          elif ([.artifacts[] | objects | .uninstall? // [] | .. | objects | select(.sudo? == true)] | length > 0) then "\($token)\t"
+          else (
+            [
+              (.artifacts[] | .. | objects | .target? | if type == "object" then .path? else . end | strings),
+              (.artifacts[] | objects | .uninstall? // [] | .[] | objects | (.delete?, .rmdir?) | if type == "array" then .[] else . end | strings)
+            ] | unique | .[] | "\($token)\t\(.)"
+          )
           end' \
     | while IFS=$'\t' read -r cask target; do
         if [ -z "$target" ] || ! target_writable "$target"; then
@@ -72,21 +79,91 @@ write_brewfile_with_casks() {
   done
 }
 
-# 管理者権限が要る cask のうち未導入のものを案内する
-report_missing_admin_casks() {
-  local installed
-  local missing=()
+# Brewfile に登録した非公式 tap の cask を信頼対象にする。
+trust_brewfile_casks() {
+  local brewfile="${1:-${DOTFILES_DIR:-${SCRIPT_DIR:-}}/Brewfile}"
   local cask
-  installed="$(brew list --cask -1 2>/dev/null)"
-  for cask in "$@"; do
-    grep -Fqx "${cask##*/}" <<< "$installed" || missing+=("$cask")
-  done
-  if [ "${#missing[@]}" -eq 0 ]; then
-    echo "済み:     管理者権限が要る cask ($#件) は導入済み。更新は ./install.sh sudo で行う"
-  else
-    echo "スキップ: 管理者権限が要るため未導入: ${missing[*]}"
-    echo "          パスワードを入力できる時に ./install.sh sudo で導入する"
+  while IFS= read -r cask; do
+    [ -z "$cask" ] && continue
+    brew trust --cask "$cask"
+  done < <(sed -n "s/^cask '\([^']*\/[^']*\/[^']*\)'$/\1/p" "$brewfile")
+}
+
+# 管理者権限が要る cask のうち未導入のものを案内する（後方互換ラッパー）
+report_missing_admin_casks() {
+  report_admin_cask_status "$@"
+}
+
+# 管理者権限が要る cask の未導入・更新待ち状態を報告する
+# --check 指定時は未導入または更新待ちがある場合に終了コード 1 を返す
+# 引数: 省略時は Brewfile から自動算出、ファイルパス 1 個ならその Brewfile から算出、それ以外は cask 一覧として扱う
+report_admin_cask_status() {
+  local check_mode=0
+  if [ "${1:-}" = "--check" ]; then
+    check_mode=1
+    shift
   fi
+
+  if ! command -v brew &>/dev/null; then
+    echo "スキップ: Homebrew がインストールされていません"
+    return 2
+  fi
+
+  local casks=()
+  local cask
+  if [ "$#" -eq 0 ]; then
+    local default_brewfile="${DOTFILES_DIR:-${SCRIPT_DIR:-}}/Brewfile"
+    if [ -f "$default_brewfile" ]; then
+      while IFS= read -r cask; do
+        [ -n "$cask" ] && casks+=("$cask")
+      done < <(list_admin_casks "$default_brewfile")
+    fi
+  elif [ "$#" -eq 1 ] && [ -f "$1" ]; then
+    while IFS= read -r cask; do
+      [ -n "$cask" ] && casks+=("$cask")
+    done < <(list_admin_casks "$1")
+  else
+    casks=("$@")
+  fi
+
+  if [ "${#casks[@]}" -eq 0 ]; then
+    echo "済み:     管理者権限が要る cask はありません"
+    return 0
+  fi
+
+  local installed outdated_all
+  local missing=()
+  local outdated=()
+  local short
+  installed="$(brew list --cask -1 2>/dev/null || true)"
+  outdated_all="$(brew outdated --cask --quiet 2>/dev/null || true)"
+
+  for cask in "${casks[@]}"; do
+    short="${cask##*/}"
+    if ! grep -Fqx "$short" <<< "$installed"; then
+      missing+=("$cask")
+    elif grep -Fqx "$short" <<< "$outdated_all" || grep -Fqx "$cask" <<< "$outdated_all"; then
+      outdated+=("$cask")
+    fi
+  done
+
+  if [ "${#missing[@]}" -eq 0 ] && [ "${#outdated[@]}" -eq 0 ]; then
+    echo "済み:     管理者権限が要る cask (${#casks[@]}件) は導入済み・最新"
+    return 0
+  fi
+
+  if [ "${#missing[@]}" -gt 0 ]; then
+    echo "未導入:   管理者権限が要る cask: ${missing[*]}"
+  fi
+  if [ "${#outdated[@]}" -gt 0 ]; then
+    echo "更新あり: 管理者権限が要る cask: ${outdated[*]}"
+  fi
+  echo "          パスワードを入力できる時に ./install.sh sudo で導入・更新する"
+
+  if [ "$check_mode" -eq 1 ]; then
+    return 1
+  fi
+  return 0
 }
 
 # mkcert のローカル CA がシステムに登録済みかを、パスワードなしで確認する

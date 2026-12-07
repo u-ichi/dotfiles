@@ -63,8 +63,8 @@ require_root_for_apply() {
 # 拒否: "Spotlight server is disabled."（別文言・偽陽性）
 volume_is_disabled() {
   local status_text="$1"
-  if printf '%s\n' "$status_text" | grep -Eiq \
-    'Indexing and searching disabled|Indexing disabled|索引(作成)?が?無効|無効になって'; then
+  if grep -Eiq \
+    'Indexing and searching disabled|Indexing disabled|索引(作成)?が?無効|無効になって' <<< "$status_text"; then
     return 0
   fi
   return 1
@@ -72,7 +72,7 @@ volume_is_disabled() {
 
 volume_is_enabled() {
   local status_text="$1"
-  if printf '%s\n' "$status_text" | grep -Eiq 'Indexing enabled|索引(作成)?が?有効|有効になって'; then
+  if grep -Eiq 'Indexing enabled|索引(作成)?が?有効|有効になって' <<< "$status_text"; then
     return 0
   fi
   return 1

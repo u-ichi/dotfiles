@@ -4,6 +4,6 @@
 # SCRIPT_DIR は呼び出し側が設定している前提
 
 fix_permissions() {
-  chmod 755 "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/lib/*.sh
-  chmod +x "$SCRIPT_DIR/.config/tmux"/*.sh "$SCRIPT_DIR/hooks/pre-commit"
+  chmod 755 "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/lib/*.sh "$SCRIPT_DIR"/scripts/*.sh
+  chmod +x "$SCRIPT_DIR/.config/tmux"/*.sh "$SCRIPT_DIR/.config/tmux"/*.py "$SCRIPT_DIR/hooks/pre-commit"
 }

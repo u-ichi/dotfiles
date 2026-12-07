@@ -198,3 +198,149 @@ install_disable_spotlight_indexing() {
   fi
   chmod 755 "$dest"
 }
+
+# 読み取り専用で DEFAULTS と SYMBOLIC_HOTKEYS を検査する（一致=0, 差分=1, スキップ=2）
+check_defaults() {
+  if [ "${DOTFILES_CHECK_SKIP_DEFAULTS:-0}" = "1" ]; then
+    echo "スキップ: macOS defaults 検査 (DOTFILES_CHECK_SKIP_DEFAULTS=1)"
+    return 2
+  fi
+  if ! command -v defaults >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+    echo "スキップ: defaults または python3 が見つかりません"
+    return 2
+  fi
+
+  local drifted=0
+  local entry domain key type value current expected
+  for entry in "${DEFAULTS[@]}"; do
+    read -r domain key type value <<< "$entry"
+    current="$(defaults read "$domain" "$key" 2>/dev/null || echo "")"
+    case "$type" in
+      -bool)
+        if [ "$value" = "true" ]; then expected="1"; else expected="0"; fi
+        ;;
+      *)
+        expected="$value"
+        ;;
+    esac
+    if [ "$current" = "$expected" ]; then
+      echo "済み:     $domain $key"
+    else
+      echo "差分:     $domain $key (期待=$expected, 実際=${current:-未設定})"
+      drifted=1
+    fi
+  done
+
+  if [ "${#SYMBOLIC_HOTKEYS[@]}" -gt 0 ]; then
+    local src_plist rc=0
+    src_plist="$(mktemp)"
+    if ! defaults export com.apple.symbolichotkeys - > "$src_plist" 2>/dev/null; then
+      : > "$src_plist"
+    fi
+    python3 - "$src_plist" "${SYMBOLIC_HOTKEYS[@]}" <<'PY' || rc=$?
+import os
+import plistlib
+import sys
+
+src_path = sys.argv[1]
+entries = sys.argv[2:]
+
+if os.path.getsize(src_path) == 0:
+    data = {}
+else:
+    with open(src_path, "rb") as fh:
+        data = plistlib.load(fh)
+    if not isinstance(data, dict):
+        data = {}
+
+hotkeys = data.get("AppleSymbolicHotKeys")
+if not isinstance(hotkeys, dict):
+    hotkeys = {}
+
+drifted = False
+for entry in entries:
+    hotkey_id, enabled_str, ascii_str, keycode_str, mod_str = entry.split()
+    enabled = enabled_str == "true"
+    params = [int(ascii_str), int(keycode_str), int(mod_str)]
+
+    cur = hotkeys.get(hotkey_id)
+    cur_enabled = cur.get("enabled") if isinstance(cur, dict) else None
+    cur_val = cur.get("value") if isinstance(cur, dict) else None
+    cur_type = cur_val.get("type") if isinstance(cur_val, dict) else None
+    cur_params = cur_val.get("parameters") if isinstance(cur_val, dict) else None
+
+    is_same = (
+        type(cur_enabled) is bool
+        and cur_enabled == enabled
+        and cur_type == "standard"
+        and isinstance(cur_params, list)
+        and len(cur_params) == 3
+        and all(type(x) is int for x in cur_params)
+        and cur_params == params
+    )
+    if is_same:
+        print(f"済み:     com.apple.symbolichotkeys {hotkey_id}")
+    else:
+        print(
+            f"差分:     com.apple.symbolichotkeys {hotkey_id} "
+            f"(期待: enabled={enabled_str}, parameters={params} / "
+            f"実際: enabled={cur_enabled}, parameters={cur_params})"
+        )
+        drifted = True
+
+sys.exit(1 if drifted else 0)
+PY
+    rm -f "$src_plist"
+    if [ "$rc" -ne 0 ]; then
+      drifted=1
+    fi
+  fi
+
+  return "$drifted"
+}
+
+# 読み取り専用で Spotlight 除外スクリプトと .metadata_never_index マーカーを検査する（一致=0, 差分/欠落=1）
+check_spotlight() {
+  local root_dir="${DOTFILES_DIR:-${SCRIPT_DIR:-}}"
+  local bin_dir="${DOTFILES_LOCAL_BIN_DIR:-$HOME/.local/bin}"
+  local src="$root_dir/scripts/disable-spotlight-indexing.sh"
+  local dest="$bin_dir/disable-spotlight-indexing"
+  local drifted=0
+
+  if [ ! -f "$dest" ]; then
+    echo "欠落:     $dest"
+    drifted=1
+  elif ! cmp -s "$src" "$dest"; then
+    echo "差分:     $dest (管理ファイルと不一致)"
+    drifted=1
+  elif [ ! -x "$dest" ]; then
+    echo "差分:     $dest (実行権限なし)"
+    drifted=1
+  else
+    echo "済み:     $dest"
+  fi
+
+  local vault relative_path target marker
+  local vault_found=0
+  for vault in "$HOME"/Library/CloudStorage/GoogleDrive-*/"My Drive"/Obsidian/u1memo; do
+    [ -d "$vault" ] || continue
+    vault_found=1
+    for relative_path in "${SPOTLIGHT_NEVER_INDEX_RELATIVE_PATHS[@]}"; do
+      target="$vault/$relative_path"
+      [ -d "$target" ] || continue
+      marker="$target/.metadata_never_index"
+      if [ -e "$marker" ]; then
+        echo "済み:     $marker"
+      else
+        echo "欠落:     $marker"
+        drifted=1
+      fi
+    done
+  done
+
+  if [ "$vault_found" -eq 0 ]; then
+    echo "スキップ: Google Drive の Obsidian/u1memo がありません"
+  fi
+
+  return "$drifted"
+}

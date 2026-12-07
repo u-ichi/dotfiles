@@ -68,8 +68,8 @@ host_free_kib() {
 
 docker_ready() {
   [ -S "$HOME/.docker/run/docker.sock" ] || return 1
-  curl --max-time 5 --silent --show-error --unix-socket "$HOME/.docker/run/docker.sock" \
-    http://localhost/_ping 2>/dev/null | grep -qx OK
+  grep -qx OK < <(curl --max-time 5 --silent --show-error --unix-socket "$HOME/.docker/run/docker.sock" \
+    http://localhost/_ping 2>/dev/null)
 }
 
 should_deep_prune() {
