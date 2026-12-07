@@ -61,6 +61,7 @@ jobs:
           bash scripts/test-maintenance.sh
           bash scripts/test-drift-check.sh
           bash scripts/test-mise-phase2.sh
+          bash scripts/test-antigravity-settings.sh
 
       - name: Fish syntax check
         run: |

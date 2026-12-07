@@ -762,6 +762,9 @@ run_dotfiles_check() {
   fi
 
   _doctor_run_section "$summary_mode" "Orca" check_orca_settings || issues=$((issues + 1))
+  if declare -F check_antigravity_settings >/dev/null 2>&1; then
+    _doctor_run_section "$summary_mode" "Antigravity" check_antigravity_settings || issues=$((issues + 1))
+  fi
   _doctor_run_section "$summary_mode" "Docker" check_docker_settings || issues=$((issues + 1))
   _doctor_run_section "$summary_mode" "AWS config" check_aws_config || issues=$((issues + 1))
   _doctor_run_section "$summary_mode" "macOS defaults" check_defaults || issues=$((issues + 1))

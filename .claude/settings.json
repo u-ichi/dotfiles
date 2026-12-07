@@ -9,7 +9,15 @@
       "Bash(taplo check *)",
       "Bash(python3 -m json.tool *)",
       "Bash(brew bundle *)",
-      "Bash(chmod 755 *)"
+      "Bash(chmod 755 *)",
+      "Bash(./install.sh check*)",
+      "Bash(./install.sh diff*)",
+      "Bash(mise ls*)",
+      "Bash(mise lock --global --check*)",
+      "Bash(mise registry*)",
+      "Bash(bash scripts/test-*.sh*)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr list*)"
     ]
   }
 }

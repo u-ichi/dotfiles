@@ -92,21 +92,22 @@ Slack 通知を有効にするには `~/.config/dotfiles-maintenance/env` に通
 
 ## Antigravity CLI
 
-Antigravity CLI だけを導入する場合:
+Antigravity CLI の導入と設定同期を行う場合:
 
 ```bash
 ./install.sh antigravity
 agy
 ```
 
-専用モードは未導入時に Homebrew の `antigravity-cli` cask をインストールし、導入済みの版は更新しない。
-更新は通常の `./install.sh` による Homebrew 全体の更新に含まれる。
+専用モードは未導入時に Homebrew の `antigravity-cli` cask をインストールし（導入済みの版は更新しない）、続けて外部リポジトリ `https://github.com/u-ichi/gemini-config` の `antigravity/settings.json` を `~/.local/share/dotfiles/gemini-config` へ取得・更新して `~/.gemini/antigravity-cli/settings.json` へ部分マージする。
+通常の `./install.sh` でも Homebrew 更新後に同じ設定同期を実行する（オフライン等で取得できない場合はキャッシュを使用するか警告のみで継続する）。
+
+部分マージでは認証情報などの管理外キーや TUI から追加したカスタム権限ルールを保持しつつ、`permissions.{allow,ask,deny}` は `~/.local/state/dotfiles/antigravity-managed.json` を使った 3-way 集合差分で廃止済み管理ルールだけを整理する。差分確認は `./install.sh check` に含まれる。
 
 個人の AI Pro を使う場合は、初回起動で `Google OAuth` を選び、AI Pro を契約している個人アカウントでログインする。
 Orca ではエージェント一覧の `Antigravity`（起動コマンド `agy`）を使う。
 CLI に `Google AI Pro` と表示されることと、`/usage` で利用枠を確認する。
 
-設定ファイル `~/.gemini/antigravity-cli/settings.json` は本リポジトリでは管理せず、外部リポジトリ `https://github.com/u-ichi/gemini-config` で管理する。
 詳細は[アーキテクチャ資料](docs/architecture.md#antigravity-cli)を参照。
 
 ## 内部構成
