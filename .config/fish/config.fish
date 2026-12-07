@@ -27,6 +27,13 @@ if status is-interactive
         set -gx CDPATH $CDPATH "$agent_projects"
     end
 
+    # direnv: 通常の `direnv hook fish` は実バイナリの版固定絶対パスを関数内へ埋め込むため、
+    # mise で版更新して旧版を削除すると開きっぱなしの端末で Unknown command になる。
+    # 埋め込みパスを `command direnv` へ置換してから source し、PATH (mise shims) 経由で解決する。
+    if command -q direnv
+        direnv hook fish | string replace -ra -- '"[^"]*/direnv" export fish' 'command direnv export fish' | source
+    end
+
     # bobthefish: git リポジトリ内ではプロジェクトルートより上の親パスを非表示
     set -g theme_show_project_parent no
 
