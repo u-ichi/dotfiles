@@ -19,6 +19,7 @@
 │   ├── disable-spotlight-indexing.sh           #   Spotlight 索引停止ユーティリティ
 │   ├── docker-disk-maintenance.sh              #   Docker Desktop の容量監視と安全側 prune
 │   ├── drift-check-alert.sh                    #   `install.sh check --summary` の読み取り専用定期通知
+│   ├── test-antigravity-settings.sh            #   Antigravity 設定同期・3-way permissions マージ・読み取り検査の隔離テスト
 │   ├── test-backlog.sh                         #   Backlog.md ビルド・managed patch の隔離テスト
 │   ├── test-disable-spotlight-indexing.sh      #   Spotlight 停止判定テスト
 │   ├── test-drift-check.sh                     #   3-way hash 同期・doctor・hygiene の隔離テスト
@@ -29,7 +30,7 @@
 │   └── test-spotlight.sh                       #   Spotlight 配布 call site の隔離テスト
 ├── lib/
 │   ├── admin.sh                                #   管理者権限 cask の分離・状態確認・`brew trust` 補助
-│   ├── antigravity.sh                          #   Antigravity CLI cask の個別導入 (設定は外部 repo 管理)
+│   ├── antigravity.sh                          #   Antigravity CLI cask 導入と u-ichi/gemini-config からの設定部分マージ・読み取り検査
 │   ├── aws.sh                                  #   AWS config の config.d 組み立てと読み取り検査
 │   ├── backlog.sh                              #   Backlog.md の公式 / managed patch ビルド
 │   ├── copy.sh                                 #   3-way hash 同期・集中バックアップ・diff / pull / group 同期
@@ -134,7 +135,7 @@
 以下の AI エージェント設定は専用リポジトリで管理し、本リポジトリでは扱わない。
 
 - Codex CLI 設定 (`~/.codex/config.toml` / `~/.codex/AGENTS.md` / `~/.codex/hooks/` / `~/.codex/rules/` / `~/.agents/skills/`): 別 repo (`claude.codex`) で管理する。
-- Antigravity CLI 設定 (`~/.gemini/antigravity-cli/settings.json`): 別 repo (`https://github.com/u-ichi/gemini-config`) で管理する。本リポジトリの `Brewfile` と `lib/antigravity.sh` は `antigravity-cli` cask の導入のみを担当する。
+- Antigravity CLI 設定 (`~/.gemini/antigravity-cli/settings.json`): 設定内容の管理元は別 repo (`https://github.com/u-ichi/gemini-config` の `antigravity/settings.json`) に置く。本リポジトリの `Brewfile` と `lib/antigravity.sh` は `antigravity-cli` cask の導入と、同リポジトリをローカルへ取得・更新して実機設定へ部分マージする同期および読み取り検査を担当する。
 
 ## スクリプトの責務
 
@@ -143,16 +144,16 @@
 | `install.sh` | 初回セットアップ・日常更新・診断の単一エントリポイント。宣言的な MODE レジストリを持ち、`--force` オプションと各 MODE (`all` / `check` / `doctor` / `diff` / `pull` / `config` / `brew` / `sudo` / `mise` / `antigravity` / `orca` / `herdr` / `python` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `drift-check` / `spotlight`) を実行する。`all` では `git config core.hooksPath hooks` の設定、Brewfile 適用、設定ファイルコピー、`mise` グローバルツール同期、VS Code 拡張、Karabiner、Git ローカル設定、AWS 設定、Claude Code / Grok Build / Herdr / mkcert ローカル CA 状態確認 / npm / Playwright / Backlog.md / Python tools / Fisher / macOS defaults / Spotlight 除外 / Docker 設定を順に同期する |
 | `lib/copy.sh` | `copy.conf` の `@group` 解析、3-way hash 状態管理 (`applied-hashes.json`)、集中バックアップ、`sync_files` / `sync_copy_group` / `check_copy_files` / `diff_copy_files` / `pull_copy_target` を提供する |
 | `lib/mise.sh` | `.config/mise/global.toml`・`.config/mise/global.lock` の同期 (`sync_mise_lock`)、グローバルツール導入 (`ensure_mise_tools`)、ロックファイル更新 (`upgrade_mise_tools [--write-lock]`)、読み取り専用監査 (`check_mise_audit`) を提供する |
-| `lib/doctor.sh` | `run_dotfiles_check [--summary]` を提供し、`copy.conf` / Karabiner / 部分同期 4 種 (`orca` / `docker` / `aws` / `defaults`・Spotlight) / `core.hooksPath` / `pnpm config list --json` / Homebrew (`brew bundle check`・`cleanup` dry-run・admin cask・`brew trust`) / `mise` (ロックファイル同期・`mise lock --global --check`・`mise ls --global --missing`) / `which -a` コマンド競合・`codex` quarantine / LaunchAgent plist 整合性 / `~/.local/bin` 衛生状態を読み取り専用で一括診断する |
+| `lib/doctor.sh` | `run_dotfiles_check [--summary]` を提供し、`copy.conf` / Karabiner / 部分同期 5 種 (`orca` / `antigravity` / `docker` / `aws` / `defaults`・Spotlight) / `core.hooksPath` / `pnpm config list --json` / Homebrew (`brew bundle check`・`cleanup` dry-run・admin cask・`brew trust`) / `mise` (ロックファイル同期・`mise lock --global --check`・`mise ls --global --missing`) / `which -a` コマンド競合・`codex` quarantine / LaunchAgent plist 整合性 / `~/.local/bin` 衛生状態を読み取り専用で一括診断する |
 | `lib/permissions.sh` | `install.sh` / `lint.sh` / `lib/*.sh` / `scripts/*.sh` / `.config/tmux/*.{sh,py}` / `hooks/pre-commit` の実行権限を修復する |
 | `lib/backlog.sh` | Backlog.md の公式 `origin` を確認し、通常は `origin/main` を取得してビルドする。managed manifest がある場合は指定した base commit を一時展開し、管理済み patch を順番に適用してビルドする |
-| `lib/antigravity.sh` | `Brewfile` から `antigravity-cli` cask だけを導入する（設定ファイル `~/.gemini/antigravity-cli/settings.json` は `https://github.com/u-ichi/gemini-config` で管理） |
+| `lib/antigravity.sh` | `Brewfile` から `antigravity-cli` cask を導入し、`u-ichi/gemini-config` (`antigravity/settings.json`) を `~/.local/share/dotfiles/gemini-config` へ同期したうえで `~/.gemini/antigravity-cli/settings.json` へ部分マージ（3-way 権限集合差分と読み戻し検証付き）および読み取り専用検査を行う |
 | `lib/herdr.sh` | Herdr 本体の存在確認、Herdrfile の plugin 同期、Herdr 専用 mode の設定コピーを行う。版不一致は非破壊の警告として扱い、`all` では後続の dotfiles 同期を継続する |
 | `scripts/docker-disk-maintenance.sh` | Docker Desktop の `Docker.raw` とホスト空き容量を確認し、古い build cache と未使用 image / stopped container / unused network と、どのコンテナにも付いていない無名の volume を削除し、空いた分を `fstrim` で macOS に返す。名前付きの volume は削除しない |
 | `scripts/cleanup-local-disk.sh` | Codex Crashpad dump、crude-morning-report の SQLite backup、aws-cliniconnect-terraform の `.terraform` cache、Homebrew cache を整理する。`WORKSPACE_ROOT` は既定で `$HOME/agent`（`--workspace-root` または `DOTFILES_CLEANUP_WORKSPACE_ROOT` / `DOTFILES_WORKSPACE_ROOT` で上書き可能、`""` と `/` は拒否）とし、存在しないプロジェクトディレクトリはエラーにせずスキップする。既定は dry-run、日次メンテナンスでは `--apply` で実行する |
 | `scripts/daily-maintenance.sh` | dotfiles worktree が clean の場合に `git pull --ff-only` と `./install.sh` を実行し、その後 `cleanup-local-disk.sh --apply`、Codex 要約、Slack 投稿を行う |
 | `scripts/drift-check-alert.sh` | `./install.sh check --summary` を読み取り専用で実行し、差分なしなら無出力で終了する。差分や警告があり `~/.config/dotfiles-maintenance/env` に `SLACK_WEBHOOK_URL` がある場合のみ要約を Slack へ通知する |
-| `lint.sh` | ShellCheck (Bash) / `fish --no-execute` / tmux 隔離テスト / `scripts/test-spotlight.sh` / `scripts/test-disable-spotlight-indexing.sh` / `scripts/test-backlog.sh` / `scripts/test-herdr-plugin-sync.sh` / `scripts/test-maintenance.sh` / `scripts/test-drift-check.sh` / `scripts/test-mise-phase2.sh` / `scripts/test-orca-settings.py` / `.config/herdr/test_reflow_clipboard.py` / `scripts/check-tmux-safety.sh` / taplo (TOML) / `python3 -m json.tool` (JSON) / `plutil -lint` / `copy.conf`・`.config/`・`Brewfile`・MODE レジストリの整合性検査を実行する |
+| `lint.sh` | ShellCheck (Bash) / `fish --no-execute` / tmux 隔離テスト / `scripts/test-spotlight.sh` / `scripts/test-disable-spotlight-indexing.sh` / `scripts/test-backlog.sh` / `scripts/test-herdr-plugin-sync.sh` / `scripts/test-maintenance.sh` / `scripts/test-drift-check.sh` / `scripts/test-mise-phase2.sh` / `scripts/test-antigravity-settings.sh` / `scripts/test-orca-settings.py` / `.config/herdr/test_reflow_clipboard.py` / `scripts/check-tmux-safety.sh` / taplo (TOML) / `python3 -m json.tool` (JSON) / `plutil -lint` / `copy.conf`・`.config/`・`Brewfile`・MODE レジストリの整合性検査を実行する |
 | `.config/tmux/rename-windows.sh` | tmux window 名を active な通常 pane のプロセス名から更新する。AI sidebar pane が active の場合は最初の通常 pane を基準にする |
 | `.config/tmux/ensure-ai-sidebars.sh` | 各 tmux window に AI pane 一覧 sidebar が無ければ作成し（既定幅 32 cells）、重複 sidebar の削除、既存 sidebar の幅リサイズ、`@ai_sidebar_version` 不一致時の再起動を行う |
 | `.config/tmux/update-ai-display-indexes.sh` | tmux pane の増減後に AI sidebar 用の表示番号 (`@ai_display_index`) だけを再採番する。sidebar の作成や layout 変更は行わない |
@@ -165,12 +166,20 @@
 
 ## Antigravity CLI
 
-`Brewfile` が `antigravity-cli` cask を管理し、`lib/antigravity.sh` が個別導入を担当する。
-`./install.sh antigravity` は対象 cask だけを `brew bundle --no-upgrade` で導入し、導入済みの版は更新しない。
-引数なしの `./install.sh` は Homebrew 全体の適用の中で `antigravity-cli` を導入・更新する。
+`Brewfile` が `antigravity-cli` cask を管理し、`lib/antigravity.sh` が cask 導入と設定ファイルの部分同期・読み取り検査を担当する。
+`./install.sh antigravity` は対象 cask を `brew bundle --no-upgrade` で導入し、続けて `sync_antigravity_settings` を実行する。
+引数なしの `./install.sh` は Homebrew 全体の適用の中で `antigravity-cli` を導入・更新し、`sync_antigravity_settings --allow-skip || true` で設定を同期する（オフラインや認証失敗時はキャッシュ済みチェックアウトがあれば適用し、取得できない場合は警告のみで後続処理を継続する）。
 
-設定ファイル `~/.gemini/antigravity-cli/settings.json` は本リポジトリでは管理せず、外部リポジトリ `https://github.com/u-ichi/gemini-config` で管理する。
-Google アカウントへのログインも手動で行い、スクリプトでは実行しない。
+設定内容の管理元は外部リポジトリ `https://github.com/u-ichi/gemini-config` の `antigravity/settings.json` とし、`sync_gemini_config_repo` が `${DOTFILES_GEMINI_CONFIG_DIR:-$HOME/.local/share/dotfiles/gemini-config}` へ shallow clone（失敗時は `gh repo clone` へフォールバック）またはクリーンな作業ツリーに対する `git pull --ff-only` で更新する。ローカルチェックアウトに未コミット変更がある場合は上書きせず警告を出して既存のチェックアウトを使う。
+
+`sync_antigravity_settings` は `~/.gemini/antigravity-cli/settings.json` へ Python3 で原子的（`tempfile` + `os.replace`）に部分マージし、認証情報や他の管理外キーおよび TUI から追加したカスタム権限ルールを保持する。
+
+- スカラ設定（`useG1Credits` / `enableTelemetry` / `enableTerminalSandbox` / `toolPermission` / `agentMode` 等）: 管理値へ更新し、管理外キーは変更しない。
+- `permissions.{allow,ask,deny}` の 3-way 集合差分マージ: `read_file(~/...)` と `write_file(~/...)` の先頭 `~/` を `$HOME/` へ展開したうえで、前回適用時の管理ルール一覧を `${DOTFILES_STATE_DIR:-$HOME/.local/state/dotfiles}/antigravity-managed.json` に記録する。次回以降は `前回管理集合 - 今回管理集合` だけを廃止済みルールとして実機から除去し、TUI で追加された管理外ルールを保持する。状態ファイル未作成の初回移行時に限り、`ask` が `command(regex:rm .*-[a-zA-Z]*r.*)` を含み `command(rm)` を含まない場合は旧 `command(rm)` を廃止対象として除去する。
+- 書き込み後に実機ファイルを読み戻し、管理スカラ値と必須権限ルールの存在および廃止済みルールの非存在を検証する。
+- `check_antigravity_settings` は `git pull` やファイル変更を一切行わない読み取り専用検査であり、`install.sh check` / `doctor` から実行される（`DOTFILES_CHECK_SKIP_ANTIGRAVITY=1` またはソース・配置先が読み取れない場合はスキップ扱い）。
+
+Google アカウントへのログインは手動で行い、スクリプトでは実行しない。
 導入とログインの操作は [README](../README.md#antigravity-cli) を参照。
 
 ## PATH 管理
@@ -214,7 +223,7 @@ MODE を追加・変更する場合、認証情報や手動ログインなど re
 | `brew` | `Brewfile` 登録済みの指定 formula / cask だけを `tap`・`brew trust` 付きで `--no-upgrade` 導入 | `all` の `sync_homebrew` に全体を含む |
 | `sudo` | `run_admin_tasks` で管理者権限が要る cask の導入・更新と `mkcert -install`（システム CA 登録）を実行 | 例外（対話的 `sudo` パスワード必須） |
 | `mise` | `ensure_mise_tools` で `.config/mise/global.toml` と `.config/mise/global.lock` を同期し `mise install [--locked]`・`mise reshim` を実行。`--upgrade` 指定時は `upgrade_mise_tools` で `mise lock --global --bump` → `mise install --locked` → `mise reshim` を実行（`--write-lock` で `.config/mise/global.lock` へ書き戻し可能） | `all` に `ensure_mise_tools` を含む（`--upgrade` は明示更新のみ） |
-| `antigravity` | `Brewfile` の `antigravity-cli` cask だけを `brew bundle --no-upgrade` で導入（設定は `u-ichi/gemini-config` 管理） | `all` の `sync_homebrew` に含む |
+| `antigravity` | `Brewfile` の `antigravity-cli` cask を `brew bundle --no-upgrade` で導入し、`u-ichi/gemini-config` (`antigravity/settings.json`) から `~/.gemini/antigravity-cli/settings.json` へ設定を部分マージ | `all` の `sync_homebrew` と `sync_antigravity_settings --allow-skip` に含む |
 | `herdr` | Herdr 本体確認、Herdr 設定ファイルコピー、`Herdrfile` の plugin 同期。同期失敗は専用 mode の終了 code へ反映 | `all` に含む |
 | `python` | `ensure_python_tools` (`Pythonfile` を `~/.local/share/dotfiles/python-site/<X.Y>` へ `uv pip install --target` し、user site の `.pth` で `mise` 管理の `python3` に載せる。python の minor 更新は state 比較で検出して入れ直す) | `all` に含む |
 | `npm` | `update_npm_globals` (`Npmfile` を `.config/npm/npmrc` の固定 `prefix` (`~/.local/share/npm-global`) へ導入) | `all` に含む |

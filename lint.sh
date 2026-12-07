@@ -324,6 +324,16 @@ else
 fi
 echo ""
 
+# === Antigravity CLI 設定同期テスト ===
+echo "=== Antigravity settings tests ==="
+if [ -f "$SCRIPT_DIR/scripts/test-antigravity-settings.sh" ]; then
+  bash "$SCRIPT_DIR/scripts/test-antigravity-settings.sh" || errors=$((errors + 1))
+else
+  echo "  エラー: scripts/test-antigravity-settings.sh がありません"
+  errors=$((errors + 1))
+fi
+echo ""
+
 # === Fish 構文チェック ===
 echo "=== Fish ==="
 if command -v fish &>/dev/null; then

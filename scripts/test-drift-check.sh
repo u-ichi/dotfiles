@@ -520,7 +520,7 @@ test_install_check_and_drift_alert() {
   mkdir -p "$home/.gemini/antigravity-cli" "$state" "$agents_dir" "$bin_dir" "$orca_dir/profiles/local-default" "$fake_bin"
   setup_temp_repo "$repo"
 
-  # Antigravity 設定は外部リポジトリ管理のため、dotfiles が触らず警告もしないことを確認する
+  # Antigravity 設定検査はこのケースではスキップし、外部ファイルへ書き込まないことを確認する
   printf '{"externalManaged":true}\n' > "$home/.gemini/antigravity-cli/settings.json"
 
   # クリーン状態を準備
@@ -559,6 +559,7 @@ test_install_check_and_drift_alert() {
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
       DOTFILES_CHECK_SKIP_MISE=1 \
+      DOTFILES_CHECK_SKIP_ANTIGRAVITY=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \
@@ -591,6 +592,7 @@ EOF
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
       DOTFILES_CHECK_SKIP_MISE=1 \
+      DOTFILES_CHECK_SKIP_ANTIGRAVITY=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \
@@ -614,6 +616,7 @@ EOF
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
       DOTFILES_CHECK_SKIP_MISE=1 \
+      DOTFILES_CHECK_SKIP_ANTIGRAVITY=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \
@@ -633,6 +636,7 @@ EOF
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
       DOTFILES_CHECK_SKIP_MISE=1 \
+      DOTFILES_CHECK_SKIP_ANTIGRAVITY=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \

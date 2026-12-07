@@ -31,7 +31,7 @@ INSTALL_MODES=(
   "drift-check:読み取り専用の日次ドリフト通知 LaunchAgent を登録"
   "sudo:管理者権限が要る cask と mkcert ローカル CA を導入"
   "brew:Brewfile 登録済みの formula・cask を個別導入 <pkg>..."
-  "antigravity:Antigravity CLI を導入"
+  "antigravity:Antigravity CLI の導入と u-ichi/gemini-config からの設定同期"
   "orca:Orca フォント・設定を同期"
   "herdr:Herdr 本体・設定・plugin を同期"
   "mise:mise グローバルツール・言語ランタイムを同期 [--upgrade [--write-lock]]"
@@ -477,7 +477,10 @@ if [ "$MODE" = "sudo" ]; then
 fi
 
 if [ "$MODE" = "antigravity" ]; then
+  echo "=== Antigravity CLI 導入・設定同期 ==="
+  ensure_mise_runtime_path --existing-only
   ensure_antigravity
+  sync_antigravity_settings
   echo "完了しました"
   exit 0
 fi
@@ -642,6 +645,11 @@ echo ""
 # === mise グローバルツール・言語ランタイム ===
 ensure_mise_tools
 ensure_mise_runtime_path
+
+# === Antigravity CLI 設定同期 (u-ichi/gemini-config) ===
+echo "--- Antigravity CLI ---"
+sync_antigravity_settings --allow-skip || true
+echo ""
 
 # === Visual Studio Code extensions ===
 echo "--- Visual Studio Code 拡張 ---"
