@@ -6,14 +6,14 @@
 # 専用 venv に隔離すると、venv を知らない呼び出し側 (別プロジェクトの agent 等) が
 # `python3 -c "import docx"` で「ライブラリの無い環境」と判断して自作に走るため、
 # 素の python3 から見える場所に置く。
-# Homebrew の site-packages 本体には書き込まないので brew 管理の python は壊さない。
+# mise 管理の python 本体 site-packages には書き込まないためランタイム本体は壊さない。
 # 導入物を dotfiles 専用 dir に閉じ込めるのは、python の version 更新時に
 # 「dotfiles が入れたものだけ」を安全に捨てて入れ直せるようにするため。
 
 # 前回の導入先を state から読み、python の minor (series) が変わっていたら
 # 旧 series の導入物を捨てる。
 # lxml / pillow / PyMuPDF は拡張モジュールを持ち、python の minor が変わると
-# ABI 不一致で import できない。よって `brew upgrade` で python が上がった後は
+# ABI 不一致で import できない。よって python の系列を上げた後は
 # 新しい series へ入れ直す必要があり、旧 series の導入物は残しても使えない。
 # 削除対象は dotfiles が作った path (専用 dir 配下 / 専用 .pth) だけに限定する。
 _dotfiles_python_migrate() {
@@ -63,22 +63,22 @@ ensure_python_tools() {
   fi
 
   if ! command -v uv &>/dev/null; then
-    echo "エラー: uv が見つかりません。Brewfile を反映してから再実行してください"
+    echo "エラー: uv が見つかりません。./install.sh mise を実行してから再実行してください"
     return 1
   fi
 
   local python_bin
   python_bin="$(command -v python3 || true)"
   if [ -z "$python_bin" ]; then
-    echo "エラー: python3 が見つかりません。Brewfile を反映してから再実行してください"
+    echo "エラー: python3 が見つかりません。./install.sh mise を実行してから再実行してください"
     return 1
   fi
 
   local py_series full_version user_site
   py_series="$("$python_bin" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
   full_version="$("$python_bin" -c 'import platform; print(platform.python_version())')"
-  # user site の path は python の minor を含む (例: ~/Library/Python/3.14/...)。
-  # 実行時に python 自身へ問い合わせるので、brew が python を上げた後の
+  # user site の path は python の minor を含む (例: ~/.local/lib/python3.14/...)。
+  # 実行時に python 自身へ問い合わせるので、mise で python の系列を上げた後の
   # install.sh 実行で新しい path へ自動的に追随する。
   user_site="$("$python_bin" -c 'import site; print(site.getusersitepackages())')"
 

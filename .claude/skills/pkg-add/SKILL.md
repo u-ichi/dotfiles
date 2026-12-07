@@ -4,9 +4,9 @@ description: >
   パッケージやツールのインストール依頼を受けて、このリポジトリの管理ファイルに追加し
   install.sh で適用する。直接インストールは行わず、必ずコード管理を経由する。
   TRIGGER when: ユーザーが「〇〇をインストールして」「〇〇を追加して」
-  「〇〇入れて」「brew install 〇〇」「npm install -g 〇〇」
+  「〇〇入れて」「miseに追加」「brew install 〇〇」「npm install -g 〇〇」
   「fisher install 〇〇」「pythonパッケージ入れて」「vscode拡張入れて」
-  「herdrプラグイン入れて」「nodeのバージョン追加」と依頼した時。
+  「herdrプラグイン入れて」「nodeのバージョン追加」「〇〇のバージョン追加」と依頼した時。
   DO NOT TRIGGER when: 管理ファイルの閲覧のみ、パッケージの検索・情報確認のみ。
 argument-hint: "<package-name> [package-name...]"
 allowed-tools: Bash(brew *) Bash(npm *) Bash(fisher *) Bash(fish *) Bash(mise *) Bash(uv *) Bash(code *) Bash(herdr *) Bash(python3 *) Bash(bash *) Bash(git *) Bash(gh *) Read Edit Write
@@ -18,7 +18,7 @@ allowed-tools: Bash(brew *) Bash(npm *) Bash(fisher *) Bash(fish *) Bash(mise *)
 
 ## 大原則
 
-1. **直接インストールしない。** `brew install` / `npm install -g` / `uv pip install` / `code --install-extension` / `fisher install` / `herdr plugin install` などを直接実行せず、必ず対応する管理ファイルに追記してから `install.sh` で適用する。
+1. **直接インストールしない。** `mise use -g` / `mise install` / `brew install` / `npm install -g` / `uv pip install` / `code --install-extension` / `fisher install` / `herdr plugin install` などを直接実行せず、必ず対応する管理ファイルに追記してから `install.sh` で適用する。
 2. 公式サイトのインストールコマンドはパッケージ情報の確認に使い、導入手順はこのスキルに従う。実機に既に存在する場合も管理ファイルへの登録を確認する。
 3. 完了報告では、管理ファイルへの登録・指定経路での適用結果・実機のインストール状態（および `./install.sh check` の結果）を照合して示す。
 
@@ -26,14 +26,13 @@ allowed-tools: Bash(brew *) Bash(npm *) Bash(fisher *) Bash(fish *) Bash(mise *)
 
 | 種別 | 管理ファイル | 形式 | 適用方法 |
 |---|---|---|---|
-| Homebrew CLI | `Brewfile` | `brew '<name>'` | `./install.sh brew <name>` または `./install.sh` |
-| Homebrew cask (GUI) | `Brewfile` | `cask '<name>'` | `./install.sh brew <name>` または `./install.sh`（管理者権限が要る cask は `./install.sh sudo`） |
-| Homebrew cask (フォント) | `Brewfile` | `cask 'font-<name>'` | `./install.sh brew font-<name>` または `./install.sh` |
-| Homebrew 非公式 tap (formula / 個人 tap cask) | `Brewfile`（個人 tap は `projects/homebrew-tap/Casks/<name>.rb` も管理） | `tap '<owner>/<tap>'` + `brew/cask '<owner>/<tap>/<name>'` | tap へ push → `./install.sh brew <owner>/<tap>/<name>` または `./install.sh`（`brew trust` を自動実行） |
+| mise グローバル CLI / 言語ランタイム | `.config/mise/global.toml` + `.config/mise/global.lock` | `[tools]` に `<tool> = "<version>"` または `"<backend>:<pkg>" = ...`（Node.js / Python / Java / Rust / Zig / Bun / Terraform / tflint / uv / pnpm / gh / gws / cass / mkcert 等） | `./install.sh mise`（ロック同期）または `./install.sh mise --upgrade --write-lock`（新規追加・版上げ後にロック更新と書き戻し） |
+| Homebrew 起動基盤・OS 依存 CLI（最小 16 formula） | `Brewfile` | `brew '<name>'`（シェル起動基盤・OS 依存ネイティブツール・C ライブラリ・`mise` 本体のみ） | `./install.sh brew <name>` または `./install.sh` |
+| Homebrew cask (GUI アプリ・フォント等 47 cask) | `Brewfile` | `cask '<name>'` / `cask 'font-<name>'` | `./install.sh brew <name>` または `./install.sh`（管理者権限が要る cask は `./install.sh sudo`） |
+| Homebrew 非公式 tap (個人 tap cask 等) | `Brewfile`（個人 tap は `projects/homebrew-tap/Casks/<name>.rb` も管理） | `tap '<owner>/<tap>'` + `cask '<owner>/<tap>/<name>'` | tap へ push → `./install.sh brew <owner>/<tap>/<name>` または `./install.sh`（`brew trust` を自動実行） |
 | Antigravity CLI | `Brewfile` | `cask 'antigravity-cli'` | `./install.sh antigravity` または `./install.sh`（設定は別リポジトリ `https://github.com/u-ichi/gemini-config` で管理） |
-| npm グローバル | `Npmfile` | 1行1パッケージ名 | `./install.sh npm`（Playwright Chromium も含める場合は `./install.sh playwright`） |
-| Node.js の版 (`.node-version` / `.nvmrc` 用) | `Nodefile` | 1行1版（例: `24.19.0`、系列指定 `22`） | `./install.sh node` → `mise install node@<版>` |
-| Python 自動化パッケージ | `Pythonfile` | 1行1パッケージ名（例: `python-docx`, `PyMuPDF`） | `./install.sh python` → `uv pip install --target` + user site `.pth` |
+| npm グローバル（単一 prefix 共有） | `Npmfile` | 1行1パッケージ名（`.config/npm/npmrc` の固定 `prefix` `~/.local/share/npm-global` へ導入） | `./install.sh npm`（Playwright Chromium も含める場合は `./install.sh playwright`） |
+| Python 自動化パッケージ | `Pythonfile` | 1行1パッケージ名（例: `python-docx`, `PyMuPDF`） | `./install.sh python` → `uv pip install --target` + `mise` 固定版 Python の user site `.pth` |
 | Visual Studio Code 拡張 | `Vscodefile` | 1行1拡張 ID（例: `bierner.github-markdown-preview`） | `./install.sh vscode` → 設定コピー + `code --install-extension` |
 | Herdr プラグイン | `Herdrfile` | `plugin_id\|GitHub source\|manifest version\|requested ref`（commit SHA 固定） | `./install.sh herdr` → `herdr plugin install --ref` |
 | git ソースビルド (Backlog.md 専用) | `lib/backlog.sh` | `ensure_backlog_head` 関数 | `./install.sh backlog` |
@@ -43,16 +42,16 @@ allowed-tools: Bash(brew *) Bash(npm *) Bash(fisher *) Bash(fish *) Bash(mise *)
 
 ユーザーの依頼から種別を判定する:
 
-1. **明示的に指定がある場合**: そのまま従う（「brew で」「npm で」「Pythonfile に」「VS Code 拡張で」等）
+1. **明示的に指定がある場合**: そのまま従う（「mise で」「brew で」「npm で」「Pythonfile に」「VS Code 拡張で」等）
 2. **ツール名のみの場合**: 以下の順で判定する
-   - `brew info <name>` で存在確認 → Homebrew 公式 (formula / cask) → `Brewfile` に追加
+   - 開発・インフラ系 CLI ツール、言語ランタイム（Node.js / Python / Java / Rust / Zig / Bun / Terraform / tflint / uv / pnpm / gh / gws / cass / mkcert 等）、またはプロジェクトの `.node-version` / `.nvmrc` / `.terraform-version` 向けの版追加 → `mise registry` / `mise ls-remote` で確認し **`.config/mise/global.toml`** に追加
+   - シェル起動基盤・OS 依存のネイティブ CLI・C ライブラリ（`bash`, `fish`, `git`, `tmux`, `ffmpeg`, `sqlite`, `mise` 本体等）、または macOS GUI アプリ・フォント → `brew info <name>` で存在確認し **`Brewfile`** に追加（`Brewfile` は最小限の OS/システム系 formula 16 件と macOS GUI アプリ・フォント・cask 47 件に絞る）
    - Homebrew 公式に無く、GitHub Release で `.dmg` / `.app.tar.gz` を配布する macOS アプリ → **非公式 tap 経路**（後述「Homebrew 公式に無い macOS アプリ」節）
-   - Node.js の CLI / ライブラリ（グローバル利用） → `Npmfile`
-   - プロジェクトの `.node-version` / `.nvmrc` 向け Node.js 本体版 → `Nodefile`
-   - 素の `python3` から import するローカル自動化ライブラリ → `Pythonfile`
-   - VS Code 拡張 → `Vscodefile`
-   - Herdr プラグイン → `Herdrfile`
-   - Fish プラグイン → `.config/fish/fish_plugins`
+   - Node.js の版切替を跨いで単一 `prefix`（`~/.local/share/npm-global`）と `NODE_PATH` から参照するグローバルライブラリ・CLI（`playwright`, `exceljs`, `pptxgenjs`, `@colbymchenry/codegraph` 等） → **`Npmfile`**（単発で動かす独立 CLI は `mise` の `"npm:<pkg>"` バックエンドも検討）
+   - 素の `python3`（`mise` で固定した系列）から import するローカル自動化ライブラリ → **`Pythonfile`**
+   - VS Code 拡張 → **`Vscodefile`**
+   - Herdr プラグイン → **`Herdrfile`**
+   - Fish プラグイン → **`.config/fish/fish_plugins`**
    - 判断できない場合 → ユーザーに確認する
 
 Backlog.md は Node.js ツールだが npm 経路に戻さず、main HEAD または managed patch でビルドするため `lib/backlog.sh` と MODE `backlog` を使う。
@@ -62,14 +61,15 @@ Backlog.md は Node.js ツールだが npm 経路に戻さず、main HEAD また
 ### 1. パッケージ情報の確認
 
 ```bash
+# mise の場合（レジストリ検索・利用可能な版の確認）
+mise registry | grep -i "<package-name>"
+mise ls-remote <tool> | tail -20
+
 # Homebrew の場合
 brew info <package-name>
 
 # npm の場合
 npm info <package-name> --json 2>/dev/null | head -20
-
-# Node.js の版の場合
-mise ls-remote node | tail -20
 
 # Python パッケージの場合（PyPI 確認）
 uv pip compile - <<< "<package-name>" 2>&1 | head -20
@@ -82,6 +82,7 @@ gh api repos/<owner>/<repo>/releases/latest
 
 確認事項:
 - パッケージやバージョンが存在するか
+- mise の場合: 適切なバックエンド（core / aqua / github / pypi / npm 等）と `macos-arm64` アセットの有無、版を固定すべきか `latest` とするか
 - Homebrew の場合: formula か cask か、および管理者権限（`pkg` / `installer` や書き込み不可の配置先）が必要か
 - 既に管理ファイルに含まれていないか
 
@@ -89,14 +90,27 @@ gh api repos/<owner>/<repo>/releases/latest
 
 ### 2. 配置先の決定
 
+#### `.config/mise/global.toml` と `.config/mise/global.lock`
+
+CLI ツールと言語ランタイムは `.config/mise/global.toml`（コピー先 `~/.config/mise/config.toml`）の `[tools]` セクションへ追加する（リポジトリ側を `config.toml` にすると作業ツリー内で untrusted 警告が出るため `global.toml` と命名している）。
+
+| 用途 | セクション |
+|---|---|
+| 言語ランタイム・ビルドツール (Node.js, Python, Java, Bun, Rust, Zig, Gradle, Kotlin 等) | `# === 言語ランタイム・ビルドツール ===` |
+| クラウド・インフラ (AWS CLI, AWS SAM CLI, Cloudflared, Gitleaks, Infracost, Terraform, tflint, Trivy 等) | `# === クラウド・インフラ ===` |
+| 開発・CLI ツール (gh, gws, cass, mkcert, neovim, pnpm, ripgrep, shellcheck, shfmt, taplo, uv, yq 等) | `# === 開発・CLI ツール ===` |
+
+- Node.js の複数版（プロジェクトの `.node-version` / `.nvmrc` 用を含む）は `node = ["26", "24.19.0", "22"]` のように配列で宣言する（配列先頭がプロジェクト外の既定版）。
+- `[settings]` で `not_found_auto_install = false` と `lockfile = true`（`lockfile_platforms = ["macos-arm64"]`）を有効にしているため、ツールや版を追加したら `./install.sh mise --upgrade --write-lock` で `.config/mise/global.lock` を更新して版・チェックサム・URL を固定する。
+
 #### `Brewfile` のセクション
+
+`Brewfile` は最小限の OS・システム系 formula（16 件）と macOS GUI アプリ・フォント・cask（47 件、`antigravity-cli` を含む）に絞る。開発系 CLI ツールや言語ランタイムは追加せず `.config/mise/global.toml` へ配置する。
 
 | パッケージの用途 | セクション |
 |---|---|
 | 非公式 tap 宣言 | `# === 非公式 tap ===` |
-| クラウド・インフラ (AWS, GCP, Terraform, セキュリティスキャン等) | `# === CLI: クラウド・インフラ ===` |
-| 開発ツール (言語, ビルド, リンタ, VCS 等) | `# === CLI: 開発ツール ===` |
-| システム・ユーティリティ (モニタリング, ネットワーク等) | `# === CLI: システム・ユーティリティ ===` |
+| 起動基盤・OS 依存 CLI（最小 formula + `antigravity-cli`） | `# === CLI ===` |
 | GUI: 開発 | `# === GUI: 開発 ===` |
 | GUI: ブラウザ・コミュニケーション | `# === GUI: ブラウザ・コミュニケーション ===` |
 | GUI: AI | `# === GUI: AI ===` |
@@ -110,17 +124,13 @@ gh api repos/<owner>/<repo>/releases/latest
 #### `Npmfile`
 
 - 1行1パッケージ名（`#` 行で用途コメントを添える）
+- `.config/npm/npmrc` で単一 `prefix=${HOME}/.local/share/npm-global` に固定しており、各シェルと `.config/mise/global.toml` の `NODE_PATH` により `mise` の Node.js 版切替を跨いで解決できる
 - ファイルが存在しない場合は新規作成する
-
-#### `Nodefile`
-
-- 1行1版（`mise ls-remote node` に出る版番号、または `22` のような系列指定）、用途をコメントで添える
-- mise の global tool には登録しない。プロジェクト側の `.node-version` / `.nvmrc` が解決できる版を書く
 
 #### `Pythonfile`
 
 - 1行1パッケージ名（PyPI の配布パッケージ名。import 名が異なる場合はコメントで補足する）
-- 導入先は専用 venv ではなく `~/.local/share/dotfiles/python-site/<X.Y>` で、`dotfiles-python-tools.pth` により素の `python3` から import 可能にする（Homebrew の site-packages 本体は書き換えない）
+- 導入先は専用 venv ではなく `~/.local/share/dotfiles/python-site/<X.Y>` で、`mise` が固定管理する `python3`（`3.14`）の user site へ `dotfiles-python-tools.pth` を配置して素の `python3` から import 可能にする（ランタイム側の site-packages 本体は書き換えず、Homebrew 推移依存による意図しない Python 昇格と ABI 破壊を遮断する）
 
 #### `Vscodefile`
 
@@ -143,7 +153,7 @@ gh api repos/<owner>/<repo>/releases/latest
 
 | パッケージ | 種別 | 配置先 | 適用コマンド | 説明 |
 |---|---|---|---|---|
-| infracost | brew (CLI) | `Brewfile` (CLI: クラウド・インフラ) | `./install.sh brew infracost` | Terraform のコスト見積もりツール |
+| bat | mise (CLI) | `.config/mise/global.toml` (開発・CLI ツール) | `./install.sh mise --upgrade --write-lock` | シンタックスハイライト対応の cat 代替ツール |
 
 追加してよいですか？
 ```
@@ -151,9 +161,27 @@ gh api repos/<owner>/<repo>/releases/latest
 ### 4. 管理ファイルの編集と整合性確認
 
 Edit ツールで管理ファイルにパッケージを追加する（新規ファイルが必要な場合は Write ツールで作成）。
-`Brewfile` を編集した場合は重複エントリがないか `./lint.sh --parity-only` で確認する。
+- `.config/mise/global.toml` を編集した場合は `taplo check .config/mise/global.toml`（または `./lint.sh`）で TOML 構文を確認する。
+- `Brewfile` を編集した場合は重複エントリがないか `./lint.sh --parity-only` で確認する。
 
 ### 5. 適用
+
+#### mise グローバルツール・言語ランタイム (`.config/mise/global.toml` + `.config/mise/global.lock`)
+
+`./install.sh mise` は `.config/mise/global.toml`（→ `~/.config/mise/config.toml`）と `.config/mise/global.lock`（存在時に `~/.config/mise/mise.lock` へ 3-way ハッシュ保護付きで同期）を配置した上で `mise install --locked` → `mise reshim` を実行する。新規ツール追加や版上げ時は `--upgrade --write-lock` でロックファイルを更新して `.config/mise/global.lock` へ書き戻す。
+
+```bash
+# 既存の .config/mise/global.lock に合わせて同期する場合
+./install.sh mise
+
+# 新規ツール追加・版上げ後にロックファイルを更新し .config/mise/global.lock へ書き戻す場合
+./install.sh mise --upgrade --write-lock
+
+# ロックファイル更新のみ行い、リポジトリ側への反映を手動確認する場合
+./install.sh mise --upgrade
+```
+
+`mkcert` 本体は `mise` で導入されるが、ローカル CA のシステム登録は管理者権限が要るため `./install.sh sudo` で行う。
 
 #### Homebrew（通常の formula / cask）
 
@@ -189,12 +217,6 @@ Edit ツールで管理ファイルにパッケージを追加する（新規フ
 ./install.sh npm
 # Playwright Chromium binary も同期する場合
 ./install.sh playwright
-```
-
-#### Node.js の版 (`Nodefile`)
-
-```bash
-./install.sh node
 ```
 
 #### Python 自動化パッケージ (`Pythonfile`)
@@ -235,16 +257,19 @@ Edit ツールで管理ファイルにパッケージを追加する（新規フ
 種別ごとの実機導入状態を確認する:
 
 ```bash
+# mise (グローバルツール・言語ランタイム)
+mise ls --global
+mise ls --global --missing
+mise lock --global --check
+which <command-name>  # ~/.local/share/mise/shims/<command-name> を指すことを確認
+
 # Homebrew
 brew list <package-name>
 
-# npm
+# npm (単一 prefix: ~/.local/share/npm-global)
 npm list -g <package-name>
 
-# Node.js (mise)
-mise list node
-
-# Python (素の python3 から import 確認)
+# Python (mise 固定版の素の python3 から import 確認)
 python3 -c "import <module_name>"
 
 # Visual Studio Code
@@ -258,6 +283,7 @@ fish -c "fisher list"
 ```
 
 あわせて読み取り専用の総合検査 `./install.sh check` を実行し、以下を確認する:
+- `mise` 監査（`.config/mise/global.lock` と `~/.config/mise/mise.lock` の同期、`mise lock --global --check`、`mise ls --global --missing`）
 - `brew bundle check`（`Brewfile` の未満足項目なし）
 - `brew bundle cleanup`（`Brewfile` 未記載パッケージの有無）
 - 管理者権限 cask の未導入・更新待ち状態
@@ -413,8 +439,10 @@ git -C "<projects base>/homebrew-tap" push
 
 ## エラー時の対応
 
-- **パッケージが見つからない**: `brew search` / `npm search` 等で候補を検索して提示する
+- **パッケージが見つからない**: `mise registry` / `brew search` / `npm search` 等で候補を検索して提示する
+- **`mise install --locked` でロック不整合・未登録エラー**: `.config/mise/global.toml` へ追加直後はロックファイルに新エントリが無いため、`./install.sh mise --upgrade --write-lock` で `.config/mise/global.lock` を更新してから適用する
+- **未導入版の自動インストール拒否**: `not_found_auto_install = false` のため、プロジェクトが要求する版は `.config/mise/global.toml` に追加して `./install.sh mise --upgrade --write-lock` で導入する
 - **`brew trust` 未登録エラー**: `HOMEBREW_REQUIRE_TAP_TRUST` が有効な環境で非公式 tap の formula / cask が拒否された場合は、`Brewfile` に登録した上で `./install.sh brew <owner>/<tap>/<name>` を実行するか、`brew trust --cask <owner>/<tap>/<name>`（formula なら `--formula`）を確認し、`./install.sh check` で整合を確かめる
 - **管理者権限が要る cask の拒否**: `./install.sh brew` が管理者権限 cask を検出して止まった場合は、`./install.sh sudo` で導入・更新する
 - **`install.sh` が失敗**: エラー出力を表示してユーザーに報告する
-- **PATH の問題**: Fish なら `.config/fish/config.fish`（zsh / bash なら `.config/zsh/{zshenv,zprofile}` や `.config/bash/bash_profile`）を編集し、`./install.sh config fish` / `./install.sh config shell` でコピー反映する（ホームディレクトリを直接編集しない）
+- **PATH の問題**: Fish は `.config/fish/config.fish`、zsh は `.config/zsh/{zshenv,zprofile}`、bash は `.config/bash/bash_profile` で `~/.local/share/mise/shims` → `~/.local/share/npm-global/bin` → `/opt/homebrew/bin` の優先順を維持している。変更する場合はリポジトリ側を編集し `./install.sh config fish` / `./install.sh config shell` でコピー反映する（ホームディレクトリを直接編集しない）

@@ -9,10 +9,8 @@ source "$SCRIPT_DIR/lib/copy.sh"
 source "$SCRIPT_DIR/lib/defaults.sh"
 source "$SCRIPT_DIR/lib/docker.sh"
 source "$SCRIPT_DIR/lib/aws.sh"
-source "$SCRIPT_DIR/lib/terraform.sh"
-source "$SCRIPT_DIR/lib/node.sh"
+source "$SCRIPT_DIR/lib/mise.sh"
 source "$SCRIPT_DIR/lib/herdr.sh"
-source "$SCRIPT_DIR/lib/gws.sh"
 source "$SCRIPT_DIR/lib/python.sh"
 source "$SCRIPT_DIR/lib/playwright.sh"
 source "$SCRIPT_DIR/lib/maintenance.sh"
@@ -36,9 +34,8 @@ INSTALL_MODES=(
   "antigravity:Antigravity CLI を導入"
   "orca:Orca フォント・設定を同期"
   "herdr:Herdr 本体・設定・plugin を同期"
-  "gws:Google Workspace CLI を更新"
+  "mise:mise グローバルツール・言語ランタイムを同期 [--upgrade [--write-lock]]"
   "python:Python 自動化パッケージを同期"
-  "node:Node.js の版 (mise) を同期"
   "npm:npm グローバルパッケージを更新"
   "backlog:Backlog.md を同期"
   "playwright:Playwright Chromium を同期"
@@ -127,6 +124,75 @@ configure_git_hooks() {
       git -C "$SCRIPT_DIR" config --local core.hooksPath hooks
       echo "設定:     git core.hooksPath = hooks"
     fi
+  fi
+}
+
+# 指定ディレクトリを重複なく PATH の先頭へ配置する (Bash 3.2 互換・空白パス安全)
+_prepend_path_dir() {
+  local dir="$1"
+  local rest="${PATH:-}"
+  local cleaned="" entry
+  while [ -n "$rest" ]; do
+    case "$rest" in
+      *:*)
+        entry="${rest%%:*}"
+        rest="${rest#*:}"
+        ;;
+      *)
+        entry="$rest"
+        rest=""
+        ;;
+    esac
+    [ -z "$entry" ] && continue
+    [ "$entry" = "$dir" ] && continue
+    if [ -n "$cleaned" ]; then
+      cleaned="$cleaned:$entry"
+    else
+      cleaned="$entry"
+    fi
+  done
+  if [ -n "$cleaned" ]; then
+    PATH="$dir:$cleaned"
+  else
+    PATH="$dir"
+  fi
+  export PATH
+}
+
+# mise shims と npm グローバル配置先を現在のプロセス PATH / NODE_PATH へ反映する。
+# 同一プロセス内の後続処理や launchd 経由の実行でも、シェル再起動なしで
+# mise 管理バイナリ・npm グローバル CLI を参照できるようにする。
+# オプション: --existing-only (読み取り専用検査向けに既存ディレクトリのみ追加)
+ensure_mise_runtime_path() {
+  local existing_only=0
+  if [ "${1:-}" = "--existing-only" ]; then
+    existing_only=1
+  fi
+
+  local mise_shims="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"
+  local npm_global_bin="$HOME/.local/share/npm-global/bin"
+  local npm_global_lib="$HOME/.local/share/npm-global/lib/node_modules"
+
+  # npm-global/bin → mise/shims の順に先頭へ積むことで
+  # mise/shims -> npm-global/bin -> 既存 PATH の優先順を維持する
+  if [ "$existing_only" -eq 0 ] || [ -d "$npm_global_bin" ]; then
+    _prepend_path_dir "$npm_global_bin"
+  fi
+  if [ "$existing_only" -eq 0 ] || [ -d "$mise_shims" ]; then
+    _prepend_path_dir "$mise_shims"
+  fi
+
+  if [ "$existing_only" -eq 0 ] || [ -d "$npm_global_lib" ]; then
+    case ":${NODE_PATH:-}:" in
+      *":$npm_global_lib:"*) ;;
+      *)
+        if [ -n "${NODE_PATH:-}" ]; then
+          export NODE_PATH="$npm_global_lib:$NODE_PATH"
+        else
+          export NODE_PATH="$npm_global_lib"
+        fi
+        ;;
+    esac
   fi
 }
 
@@ -315,12 +381,14 @@ restore_fisher_plugins() {
 # === 個別 MODE ディスパッチ ===
 
 if [ "$MODE" = "check" ]; then
+  ensure_mise_runtime_path --existing-only
   check_rc=0
   run_dotfiles_check ${MODE_ARGS[@]+"${MODE_ARGS[@]}"} || check_rc=$?
   exit "$check_rc"
 fi
 
 if [ "$MODE" = "doctor" ]; then
+  ensure_mise_runtime_path --existing-only
   doctor_rc=0
   run_dotfiles_check ${MODE_ARGS[@]+"${MODE_ARGS[@]}"} || doctor_rc=$?
   exit "$doctor_rc"
@@ -402,6 +470,7 @@ fi
 
 # 管理者権限が要る導入だけを実行する（パスワードは最初の 1 回だけ求める）
 if [ "$MODE" = "sudo" ]; then
+  ensure_mise_runtime_path
   run_admin_tasks "$SCRIPT_DIR/Brewfile"
   echo "完了しました"
   exit 0
@@ -430,38 +499,47 @@ if [ "$MODE" = "herdr" ]; then
   exit 0
 fi
 
-if [ "$MODE" = "gws" ]; then
-  echo "=== Google Workspace CLI 同期 ==="
-  update_gws
+if [ "$MODE" = "mise" ]; then
+  if [ "${#MODE_ARGS[@]}" -eq 0 ]; then
+    ensure_mise_tools
+  elif [ "${MODE_ARGS[0]}" = "--upgrade" ]; then
+    if [ "${#MODE_ARGS[@]}" -gt 1 ]; then
+      upgrade_mise_tools "${MODE_ARGS[@]:1}"
+    else
+      upgrade_mise_tools
+    fi
+  else
+    echo "エラー: mise MODE の未知の引数です: ${MODE_ARGS[*]}" >&2
+    echo "使い方: $0 mise [--upgrade [--write-lock]]" >&2
+    exit 1
+  fi
   echo "完了しました"
   exit 0
 fi
 
 if [ "$MODE" = "python" ]; then
+  ensure_mise_runtime_path
   ensure_python_tools
   echo "完了しました"
   exit 0
 fi
 
-if [ "$MODE" = "node" ]; then
-  ensure_node_versions
-  echo "完了しました"
-  exit 0
-fi
-
 if [ "$MODE" = "npm" ]; then
+  ensure_mise_runtime_path
   update_npm_globals
   echo "完了しました"
   exit 0
 fi
 
 if [ "$MODE" = "backlog" ]; then
+  ensure_mise_runtime_path
   ensure_backlog_head
   echo "完了しました"
   exit 0
 fi
 
 if [ "$MODE" = "playwright" ]; then
+  ensure_mise_runtime_path
   update_npm_globals
   ensure_playwright_chromium
   echo "完了しました"
@@ -561,6 +639,10 @@ ALL_COPY_CONFLICTS=0
 sync_files || ALL_COPY_CONFLICTS=1
 echo ""
 
+# === mise グローバルツール・言語ランタイム ===
+ensure_mise_tools
+ensure_mise_runtime_path
+
 # === Visual Studio Code extensions ===
 echo "--- Visual Studio Code 拡張 ---"
 sync_vscode_extensions
@@ -593,11 +675,6 @@ echo ""
 # === AWS config ===
 echo "--- AWS config ---"
 assemble_aws_config
-echo ""
-
-# === Google Workspace CLI ===
-echo "--- Google Workspace CLI ---"
-update_gws
 echo ""
 
 # === Claude Code (ネイティブインストーラー) ===
@@ -636,28 +713,15 @@ ensure_herdr
 sync_herdr_plugins_for_all
 echo ""
 
-# === mkcert (ローカル TLS 証明書) ===
+# === mkcert (ローカル TLS 証明書 CA 登録確認) ===
 echo "--- mkcert ---"
-if command -v mkcert &>/dev/null; then
-  echo "済み:     mkcert"
-else
-  echo "インストール: mkcert"
-  brew install mkcert
-fi
-# ローカル CA のシステム登録は sudo が要るため ./install.sh sudo で行う
+# mkcert 本体バイナリは mise で導入済み。ローカル CA のシステム登録は sudo が要るため ./install.sh sudo で行う
 if mkcert_ca_installed; then
   echo "済み:     mkcert ローカル CA"
 else
   echo "スキップ: mkcert ローカル CA は未登録。./install.sh sudo で登録する"
 fi
-
-# === Terraform (tfenv) ===
-echo "--- Terraform ---"
-ensure_terraform_latest
 echo ""
-
-# === Node.js の版 (mise) ===
-ensure_node_versions
 
 # === npm グローバルパッケージ ===
 update_npm_globals

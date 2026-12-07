@@ -1,6 +1,7 @@
-# zsh 経由で起動する非対話 shell でも Homebrew の CLI を優先する。
+# zsh 経由で起動する非対話 shell でも mise 管理ツールと Homebrew の CLI を優先する。
 # `#!/usr/bin/env bash` はこの PATH を使うため、brew bash が /bin/bash より先に解決される。
-# Herdr の vendored libghostty-vt 用 Zig 0.15.2 は keg-only のため先頭へ追加する。
-# mise の shims は .node-version / .nvmrc を置くプロジェクトで Nodefile の版へ切り替えるため最前列に置く。
-PATH="$HOME/.local/share/mise/shims:/opt/homebrew/opt/zig@0.15/bin:/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
+# mise shims を最前列、Npmfile のグローバル CLI をその次、Homebrew をその後に並べる。
+PATH="$HOME/.local/share/mise/shims:$HOME/.local/share/npm-global/bin:/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
 export PATH
+NODE_PATH="$HOME/.local/share/npm-global/lib/node_modules"
+export NODE_PATH

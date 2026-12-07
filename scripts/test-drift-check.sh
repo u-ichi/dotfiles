@@ -5,6 +5,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$HOME/.config/mise/config.toml" ]; then
+  export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$HOME/.config/mise/config.toml"
+fi
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORK_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-drift-check.XXXXXX")"
 
@@ -555,6 +558,7 @@ test_install_check_and_drift_alert() {
       ORCA_USER_DATA_PATH="$orca_dir" \
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
+      DOTFILES_CHECK_SKIP_MISE=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \
@@ -586,6 +590,7 @@ EOF
       ORCA_USER_DATA_PATH="$orca_dir" \
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
+      DOTFILES_CHECK_SKIP_MISE=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \
@@ -608,6 +613,7 @@ EOF
       ORCA_USER_DATA_PATH="$orca_dir" \
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
+      DOTFILES_CHECK_SKIP_MISE=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \
@@ -626,6 +632,7 @@ EOF
       ORCA_USER_DATA_PATH="$orca_dir" \
       DOTFILES_CODEX_BREW_LINK="$case_dir/no-codex" \
       DOTFILES_CHECK_SKIP_BREW=1 \
+      DOTFILES_CHECK_SKIP_MISE=1 \
       DOTFILES_CHECK_SKIP_DEFAULTS=1 \
       DOTFILES_CHECK_SKIP_PNPM=1 \
       DOTFILES_CHECK_SKIP_SHADOW=1 \

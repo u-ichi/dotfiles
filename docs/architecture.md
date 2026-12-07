@@ -24,6 +24,7 @@
 │   ├── test-drift-check.sh                     #   3-way hash 同期・doctor・hygiene の隔離テスト
 │   ├── test-herdr-plugin-sync.sh               #   Herdr plugin 同期の隔離テスト
 │   ├── test-maintenance.sh                     #   日次メンテナンス・cleanup の隔離テスト
+│   ├── test-mise-phase2.sh                     #   mise 統合・lockfile 監査・PATH 設定の隔離テスト
 │   ├── test-orca-settings.py                   #   Orca 設定部分更新・`--check` テスト
 │   └── test-spotlight.sh                       #   Spotlight 配布 call site の隔離テスト
 ├── lib/
@@ -35,18 +36,15 @@
 │   ├── defaults.sh                             #   macOS defaults / Spotlight 除外の適用と読み取り検査
 │   ├── docker.sh                               #   Docker Desktop 自動起動・ディスク保守 LaunchAgent の同期と検査
 │   ├── doctor.sh                               #   読み取り専用の総合 drift / hygiene 診断 (`check` / `doctor`)
-│   ├── gws.sh                                  #   Google Workspace CLI (gws) の導入・更新補助
 │   ├── herdr.sh                                #   Herdr 本体確認・設定同期・plugin 同期
 │   ├── maintenance.sh                          #   日次メンテナンス / 定期 drift 通知 LaunchAgent の同期
-│   ├── node.sh                                 #   Nodefile の Node.js 版を mise で導入 (global tool には登録しない)
+│   ├── mise.sh                                 #   mise グローバルツール・ロックファイルの同期・更新・読み取り監査
 │   ├── orca.sh                                 #   HW フォント導入と Orca フォント設定の適用・検査
 │   ├── permissions.sh                          #   リポジトリ内スクリプトの実行権限修復
 │   ├── playwright.sh                           #   Playwright Chromium binary の導入
-│   ├── python.sh                               #   Pythonfile を素の python3 から import できる形で同期
-│   └── terraform.sh                            #   tfenv による Terraform 最新版の導入
-├── Brewfile                                    # Homebrew パッケージ・cask 定義
-├── Nodefile                                    # mise で導入する Node.js の版 (プロジェクトの .node-version / .nvmrc 用)
-├── Npmfile                                     # npm グローバルパッケージ定義
+│   └── python.sh                               #   Pythonfile を素の python3 から import できる形で同期
+├── Brewfile                                    # Homebrew パッケージ (起動基盤・OS 依存 CLI / GUI cask) 定義
+├── Npmfile                                     # npm グローバルパッケージ定義 (prefix は ~/.local/share/npm-global)
 ├── Pythonfile                                  # uv 経由で導入する Python パッケージ定義 (python-pptx 等)
 ├── Vscodefile                                  # Visual Studio Code 拡張一覧
 ├── .config/
@@ -71,8 +69,10 @@
 │   │   ├── com.u-kt.docker-disk-maintenance.plist
 │   │   ├── com.u-kt.dotfiles-daily-maintenance.plist
 │   │   └── com.u-kt.dotfiles-drift-check.plist
-│   ├── mise/global.toml                        # mise のグローバル設定 (.node-version / .nvmrc の読み取り、自動導入の無効化)
-│   ├── npm/npmrc                               # npm 共通設定
+│   ├── mise/                                   # mise グローバル設定
+│   │   ├── global.toml                         #   CLI ツール・言語ランタイム・設定・NODE_PATH 定義
+│   │   └── global.lock                         #   グローバルロックファイル (存在時に ~/.config/mise/mise.lock へ同期)
+│   ├── npm/npmrc                               # npm 共通設定 (サプライチェーン防御 + 固定グローバル prefix)
 │   ├── orca/settings.json                      # Orca ターミナルフォント設定
 │   ├── pnpm/config.yaml                        # pnpm 11 設定 (camelCase YAML)
 │   ├── ssh/config                              # SSH 設定 (Include のみ、ホスト定義は ~/.ssh/config.local に分離)
@@ -140,9 +140,10 @@
 
 | スクリプト | 役割 |
 |-----------|------|
-| `install.sh` | 初回セットアップ・日常更新・診断の単一エントリポイント。宣言的な MODE レジストリを持ち、`--force` オプションと各 MODE (`all` / `check` / `doctor` / `diff` / `pull` / `config` / `brew` / `sudo` / `antigravity` / `orca` / `herdr` / `gws` / `python` / `node` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `drift-check` / `spotlight`) を実行する。`all` では `git config core.hooksPath hooks` の設定、Brewfile 適用、設定ファイルコピー、Git ローカル設定、AWS 設定、Claude Code / Grok Build / Herdr / mkcert / Terraform / Node.js 版 (mise) / npm / Backlog.md / Playwright / Python tools / Fisher / macOS defaults / Spotlight 除外 / Docker 設定を順に同期する |
+| `install.sh` | 初回セットアップ・日常更新・診断の単一エントリポイント。宣言的な MODE レジストリを持ち、`--force` オプションと各 MODE (`all` / `check` / `doctor` / `diff` / `pull` / `config` / `brew` / `sudo` / `mise` / `antigravity` / `orca` / `herdr` / `python` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `drift-check` / `spotlight`) を実行する。`all` では `git config core.hooksPath hooks` の設定、Brewfile 適用、設定ファイルコピー、`mise` グローバルツール同期、VS Code 拡張、Karabiner、Git ローカル設定、AWS 設定、Claude Code / Grok Build / Herdr / mkcert ローカル CA 状態確認 / npm / Playwright / Backlog.md / Python tools / Fisher / macOS defaults / Spotlight 除外 / Docker 設定を順に同期する |
 | `lib/copy.sh` | `copy.conf` の `@group` 解析、3-way hash 状態管理 (`applied-hashes.json`)、集中バックアップ、`sync_files` / `sync_copy_group` / `check_copy_files` / `diff_copy_files` / `pull_copy_target` を提供する |
-| `lib/doctor.sh` | `run_dotfiles_check [--summary]` を提供し、`copy.conf` / Karabiner / 部分同期 4 種 (`orca` / `docker` / `aws` / `defaults`・Spotlight) / `core.hooksPath` / `pnpm config list --json` / Homebrew (`brew bundle check`・`cleanup` dry-run・admin cask・`brew trust`) / `which -a` シャドウイング・`codex` quarantine / LaunchAgent plist 整合性 / `~/.local/bin` 衛生状態を読み取り専用で一括診断する |
+| `lib/mise.sh` | `.config/mise/global.toml`・`.config/mise/global.lock` の同期 (`sync_mise_lock`)、グローバルツール導入 (`ensure_mise_tools`)、ロックファイル更新 (`upgrade_mise_tools [--write-lock]`)、読み取り専用監査 (`check_mise_audit`) を提供する |
+| `lib/doctor.sh` | `run_dotfiles_check [--summary]` を提供し、`copy.conf` / Karabiner / 部分同期 4 種 (`orca` / `docker` / `aws` / `defaults`・Spotlight) / `core.hooksPath` / `pnpm config list --json` / Homebrew (`brew bundle check`・`cleanup` dry-run・admin cask・`brew trust`) / `mise` (ロックファイル同期・`mise lock --global --check`・`mise ls --global --missing`) / `which -a` コマンド競合・`codex` quarantine / LaunchAgent plist 整合性 / `~/.local/bin` 衛生状態を読み取り専用で一括診断する |
 | `lib/permissions.sh` | `install.sh` / `lint.sh` / `lib/*.sh` / `scripts/*.sh` / `.config/tmux/*.{sh,py}` / `hooks/pre-commit` の実行権限を修復する |
 | `lib/backlog.sh` | Backlog.md の公式 `origin` を確認し、通常は `origin/main` を取得してビルドする。managed manifest がある場合は指定した base commit を一時展開し、管理済み patch を順番に適用してビルドする |
 | `lib/antigravity.sh` | `Brewfile` から `antigravity-cli` cask だけを導入する（設定ファイル `~/.gemini/antigravity-cli/settings.json` は `https://github.com/u-ichi/gemini-config` で管理） |
@@ -151,7 +152,7 @@
 | `scripts/cleanup-local-disk.sh` | Codex Crashpad dump、crude-morning-report の SQLite backup、aws-cliniconnect-terraform の `.terraform` cache、Homebrew cache を整理する。`WORKSPACE_ROOT` は既定で `$HOME/agent`（`--workspace-root` または `DOTFILES_CLEANUP_WORKSPACE_ROOT` / `DOTFILES_WORKSPACE_ROOT` で上書き可能、`""` と `/` は拒否）とし、存在しないプロジェクトディレクトリはエラーにせずスキップする。既定は dry-run、日次メンテナンスでは `--apply` で実行する |
 | `scripts/daily-maintenance.sh` | dotfiles worktree が clean の場合に `git pull --ff-only` と `./install.sh` を実行し、その後 `cleanup-local-disk.sh --apply`、Codex 要約、Slack 投稿を行う |
 | `scripts/drift-check-alert.sh` | `./install.sh check --summary` を読み取り専用で実行し、差分なしなら無出力で終了する。差分や警告があり `~/.config/dotfiles-maintenance/env` に `SLACK_WEBHOOK_URL` がある場合のみ要約を Slack へ通知する |
-| `lint.sh` | ShellCheck (Bash) / `fish --no-execute` / tmux 隔離テスト / `scripts/test-spotlight.sh` / `scripts/test-disable-spotlight-indexing.sh` / `scripts/test-backlog.sh` / `scripts/test-herdr-plugin-sync.sh` / `scripts/test-maintenance.sh` / `scripts/test-drift-check.sh` / `scripts/test-orca-settings.py` / `.config/herdr/test_reflow_clipboard.py` / `scripts/check-tmux-safety.sh` / taplo (TOML) / `python3 -m json.tool` (JSON) / `plutil -lint` / `copy.conf`・`.config/`・`Brewfile`・MODE レジストリの整合性検査を実行する |
+| `lint.sh` | ShellCheck (Bash) / `fish --no-execute` / tmux 隔離テスト / `scripts/test-spotlight.sh` / `scripts/test-disable-spotlight-indexing.sh` / `scripts/test-backlog.sh` / `scripts/test-herdr-plugin-sync.sh` / `scripts/test-maintenance.sh` / `scripts/test-drift-check.sh` / `scripts/test-mise-phase2.sh` / `scripts/test-orca-settings.py` / `.config/herdr/test_reflow_clipboard.py` / `scripts/check-tmux-safety.sh` / taplo (TOML) / `python3 -m json.tool` (JSON) / `plutil -lint` / `copy.conf`・`.config/`・`Brewfile`・MODE レジストリの整合性検査を実行する |
 | `.config/tmux/rename-windows.sh` | tmux window 名を active な通常 pane のプロセス名から更新する。AI sidebar pane が active の場合は最初の通常 pane を基準にする |
 | `.config/tmux/ensure-ai-sidebars.sh` | 各 tmux window に AI pane 一覧 sidebar が無ければ作成し（既定幅 32 cells）、重複 sidebar の削除、既存 sidebar の幅リサイズ、`@ai_sidebar_version` 不一致時の再起動を行う |
 | `.config/tmux/update-ai-display-indexes.sh` | tmux pane の増減後に AI sidebar 用の表示番号 (`@ai_display_index`) だけを再採番する。sidebar の作成や layout 変更は行わない |
@@ -177,11 +178,18 @@ Google アカウントへのログインも手動で行い、スクリプトで�
 macOS では標準の `/bin/bash` が古い Bash 3.2 のため、`#!/usr/bin/env bash` のスクリプトが
 Bash 4 以降の構文に依存していると失敗する。dotfiles では `brew 'bash'` を管理対象にし、
 Fish は `.config/fish/config.fish`、zsh は `.config/zsh/zshenv` と `.config/zsh/zprofile`、bash login shell は
-`.config/bash/bash_profile` で `/opt/homebrew/bin` と `/opt/homebrew/sbin` を PATH の先頭へ寄せる。
-同じ箇所で `~/.local/share/mise/shims` をさらに前へ置き、`.node-version` / `.nvmrc` による
-Node.js の版切り替え (「補助モジュールと MODE 引数」の `Nodefile`) を全 shell で有効にする。
+`.config/bash/bash_profile` で次の順序に PATH を揃える。
 
-`.zshenv` は非対話 zsh でも読まれるため、出力や重い処理は置かず PATH 整備だけに限定する。
+1. `~/.local/share/mise/shims` (`mise` 管理の CLI ツール・言語ランタイム、および `.node-version` / `.nvmrc` / `.terraform-version` 切替)
+2. `~/.local/share/npm-global/bin` (`Npmfile` で導入したグローバル CLI)
+3. `/opt/homebrew/bin`（zsh / bash では `/opt/homebrew/sbin` を含む。Homebrew の起動基盤・OS 依存 CLI）
+4. Fish では続けて `~/.local/bin`
+
+同じ起動ファイルで `NODE_PATH="$HOME/.local/share/npm-global/lib/node_modules"` もエクスポートし、
+`Npmfile` で導入した Node.js パッケージ (`exceljs` / `pptxgenjs` / `playwright` / `@colbymchenry/codegraph` 等) が
+`mise` による Node.js 版切替を跨いで常に解決できるようにする。
+
+`.zshenv` は非対話 zsh でも読まれるため、出力や重い処理は置かず PATH と `NODE_PATH` の整備だけに限定する。
 login zsh では macOS の `/etc/zprofile` が `.zshenv` の後に PATH を組み直すため、`.zprofile` でも
 同じ PATH 優先設定を適用する。
 
@@ -205,12 +213,11 @@ MODE を追加・変更する場合、認証情報や手動ログインなど re
 | `config` | `sync_copy_group <group>` で `copy.conf` の `# @group <name>` 単位を同期（引数省略時はグループ一覧表示） | `all` の `sync_files` に全グループを含む |
 | `brew` | `Brewfile` 登録済みの指定 formula / cask だけを `tap`・`brew trust` 付きで `--no-upgrade` 導入 | `all` の `sync_homebrew` に全体を含む |
 | `sudo` | `run_admin_tasks` で管理者権限が要る cask の導入・更新と `mkcert -install`（システム CA 登録）を実行 | 例外（対話的 `sudo` パスワード必須） |
+| `mise` | `ensure_mise_tools` で `.config/mise/global.toml` と `.config/mise/global.lock` を同期し `mise install [--locked]`・`mise reshim` を実行。`--upgrade` 指定時は `upgrade_mise_tools` で `mise lock --global --bump` → `mise install --locked` → `mise reshim` を実行（`--write-lock` で `.config/mise/global.lock` へ書き戻し可能） | `all` に `ensure_mise_tools` を含む（`--upgrade` は明示更新のみ） |
 | `antigravity` | `Brewfile` の `antigravity-cli` cask だけを `brew bundle --no-upgrade` で導入（設定は `u-ichi/gemini-config` 管理） | `all` の `sync_homebrew` に含む |
 | `herdr` | Herdr 本体確認、Herdr 設定ファイルコピー、`Herdrfile` の plugin 同期。同期失敗は専用 mode の終了 code へ反映 | `all` に含む |
-| `gws` | `update_gws` (未導入なら install、導入済みなら brew outdated 判定) | `all` に含む |
-| `python` | `ensure_python_tools` (`Pythonfile` を `~/.local/share/dotfiles/python-site/<X.Y>` へ `uv pip install --target` し、user site の `.pth` で素の python3 に載せる。python の minor 更新は state 比較で検出して入れ直す) | `all` に含む |
-| `node` | `ensure_node_versions` (`Nodefile` の各版を `mise install node@<版>` で導入。mise の global tool には登録せず、`.node-version` / `.nvmrc` を置くプロジェクトでだけ切り替わる) | `all` に含む |
-| `npm` | `update_npm_globals` (`Npmfile`) | `all` に含む |
+| `python` | `ensure_python_tools` (`Pythonfile` を `~/.local/share/dotfiles/python-site/<X.Y>` へ `uv pip install --target` し、user site の `.pth` で `mise` 管理の `python3` に載せる。python の minor 更新は state 比較で検出して入れ直す) | `all` に含む |
+| `npm` | `update_npm_globals` (`Npmfile` を `.config/npm/npmrc` の固定 `prefix` (`~/.local/share/npm-global`) へ導入) | `all` に含む |
 | `orca` | `Brewfile` の `font-moralerspace-hw` だけを導入し、`.config/orca/settings.json` を終了中のローカル Orca に適用 | `all` に含む（起動中はスキップ継続） |
 | `backlog` | `ensure_backlog_head` (Backlog.md の main HEAD または managed patch を Bun でビルドし、`~/.local/bin/backlog` へ配置) | `all` に含む |
 | `playwright` | `update_npm_globals` (`Npmfile`) の後に `ensure_playwright_chromium` で Codex headless browser 検証用 Chromium binary を導入 | `all` に含む |
@@ -241,38 +248,54 @@ installed marker には base commit、recipe、manifest の digest、patch 内�
 managed patch を使用している間は manifest の `base_commit` に対応する版へ固定される。現在の managed base は `05fbbdd39a8d009e0d8b40a1e7f241c2c8407c0f` であり、上流の `main` が進んでも自動でその版を置き換えない。manifest がない場合は、従来の `origin/main` 取得・reset・build 経路を使う。
 
 各モジュールは個別失敗が他に波及しないよう、`lib/<name>.sh` 内で必要なツールの有無
-(`command -v`) を先頭で確認する。`Brewfile` には依存ツール (uv / googleworkspace-cli /
-ffmpeg / bun) を明示し、`Nodefile`、`Npmfile`、`Pythonfile` は各 lib/ が読み込む形式で行ごとに列挙する。
+(`command -v`) を先頭で確認する。`Brewfile` にはシェル起動基盤・OS 依存 CLI・C ライブラリ・`mise` 本体と GUI cask を残し、
+開発系 CLI ツールと言語ランタイムは `.config/mise/global.toml` に集約する。
+`Npmfile`・`Pythonfile` は各処理が読み込む形式で行ごとに列挙する。
 
-`Nodefile` は `mise` (Brewfile で管理) に導入する Node.js の版を 1 行につき 1 版ずつ列挙する。
-`22` のような系列指定も記述でき、その系列の最新版が入る。プロジェクトの `.node-version` や
-`.nvmrc` が要求する版を揃えるための定義であり、mise の global tool (`[tools]`) には登録しない。
-`mise` の shims を PATH の先頭に置くことで、版ファイルのあるディレクトリではその版
-(`22` は導入済みの 22.x) に解決され、版ファイルのない場所では shims が PATH 上の次の
-`node` (Homebrew の `node`) へ fallback する。
+### `mise` グローバルツール管理とロックファイル
 
 mise の設定は `.config/mise/global.toml` (コピー先 `~/.config/mise/config.toml`) に置く。
 repo 側を `config.toml` の名前にすると、checkout や worktree の中で開いた shell で mise が
 それを project 設定として検出し「is not trusted」警告を出すため、repo 側だけ名前を変えている。
-mise は `.node-version` などの言語固有の版ファイルを既定では読み込まないため、
-`idiomatic_version_file_enable_tools = ["node"]` で node だけ有効にし、
-`not_found_auto_install = false` で未導入の版の自動ダウンロードを止める。
-版ファイルの版が `Nodefile` にない (= 未導入) 場合も shims は Homebrew の `node` へ fallback
-するため、要求どおりの版を使うには `Nodefile` に追記して `./install.sh node` を実行する。
+
+- `[settings]`: `idiomatic_version_file_enable_tools = ["node", "terraform"]` でプロジェクトの
+  `.node-version` / `.nvmrc` / `.terraform-version` を有効にし、`not_found_auto_install = false` で
+  未導入版の自動ダウンロードを止める。`lockfile = true` と `lockfile_platforms = ["macos-arm64"]` で
+  グローバルロックファイル (`~/.config/mise/mise.lock`) を有効化する。
+- `[env]`: `NODE_PATH = "{{env.HOME}}/.local/share/npm-global/lib/node_modules"` を設定し、
+  非対話 shell の shim 経由実行でも `Npmfile` のパッケージを解決できるようにする。
+- `[tools]`: `node = ["26", "24.19.0", "22"]`（プロジェクト外は配列先頭の `26`、プロジェクトの
+  `.node-version` / `.nvmrc` に応じて `24.19.0` や `22` へ自動切替）、`python = "3.14"`、
+  `java = "temurin-21"`（`gradle` / `kotlin` 用。shim 経由で `JAVA_HOME` を自動注入）、
+  `terraform`、`tflint`、`uv`、`bun`、`pnpm`、`rust`、`zig = "0.15.2"`、`awscli` (`aqua:aws/aws-cli`, `symlink_bins = true`)、
+  `aws-sam-cli` (`pypi:`)、`gws` (`github:googleworkspace/cli`)、`cass` (`github:Dicklesworthstone/coding_agent_session_search`) 等の
+  開発・インフラ CLI を宣言する。
+- ロックファイル同期: リポジトリに `.config/mise/global.lock` がある場合、`lib/mise.sh` の
+  `sync_mise_lock` が 3-way ハッシュ保護付きで `~/.config/mise/mise.lock` へコピーし、
+  `ensure_mise_tools` が `mise install --locked` → `mise reshim` を実行する（未配置時のみ `mise install`）。
+  版を上げる時は `./install.sh mise --upgrade` で `mise lock --global --bump` → `mise install --locked` → `mise reshim` を実行し、
+  更新された `mise.lock` を `.config/mise/global.lock` へ反映する（`--write-lock` または案内された `cp` コマンド）。
+- 読み取り監査: `lib/doctor.sh` から呼ばれる `check_mise_audit` が、ロックファイル同期状態、
+  `mise lock --global --check`、`mise ls --global --missing --no-header` をオフラインで検査する。
+
+`Npmfile` のグローバルパッケージは `.config/npm/npmrc` の `prefix=${HOME}/.local/share/npm-global` に
+固定配置する。これにより Node.js の版を `mise` で切り替えても `playwright` CLI や `exceljs` / `pptxgenjs` /
+`@colbymchenry/codegraph` が Node のインストールディレクトリごとに分断されず、常に同じ場所から解決できる。
 
 `Pythonfile` の導入先は専用 venv ではなく、`~/.local/share/dotfiles/python-site/<X.Y>`
-(dotfiles 専用 dir) で、これを `command -v python3` が指す python の user site へ置く
-`dotfiles-python-tools.pth` で sys.path に載せる。venv に隔離すると、venv を知らない
-呼び出し側 (別プロジェクトの agent 等) が `python3 -c "import docx"` で
+(dotfiles 専用 dir) で、これを `command -v python3` が指す `mise` 管理の `python = "3.14"` の user site へ置く
+`dotfiles-python-tools.pth` で sys.path に載せる。`mise` で Python 系列を固定し shims を PATH 先頭に置くことで、
+Homebrew の `ollama` 推移依存 (`python@3.15`) による意図しない Python 昇格と ABI 破壊を遮断する。
+venv に隔離すると、venv を知らない呼び出し側 (別プロジェクトの agent 等) が `python3 -c "import docx"` で
 「ライブラリの無い環境」と判断して自作に走るため、素の python3 から見える形にする。
-Homebrew の site-packages 本体には書き込まないので brew 管理の python パッケージは壊れない。
+`mise` の python site-packages 本体には書き込まないためランタイム本体は壊れない。
 
 python の minor が上がると拡張モジュール (lxml / pillow / PyMuPDF) は ABI 不一致で
 import できなくなる。`ensure_python_tools` は導入先と series を
 `~/.local/share/dotfiles/python-site/state` に記録し、次回実行時に python の series が
 変わっていれば「旧 series の dir と旧 .pth を削除 → 新 series へ導入」を自動で行う
-(削除対象は dotfiles が作った path のみ)。よって `brew upgrade` で python が上がっても、
-その後の `./install.sh` (日次メンテナンス経由を含む) が吸収する。
+(削除対象は dotfiles が作った path のみ)。よって `.config/mise/global.toml` で python の系列を上げた後も、
+その後の `./install.sh` が自動で追随する。
 
 Herdr plugin の固定一覧は `Herdrfile` に `plugin_id|GitHub source|manifest version|requested ref`
 形式で記録する。reviewr は upstream の `v0.19.0` tag を

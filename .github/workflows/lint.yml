@@ -60,6 +60,7 @@ jobs:
           bash scripts/test-herdr-plugin-sync.sh
           bash scripts/test-maintenance.sh
           bash scripts/test-drift-check.sh
+          bash scripts/test-mise-phase2.sh
 
       - name: Fish syntax check
         run: |

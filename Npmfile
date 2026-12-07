@@ -8,3 +8,7 @@ playwright
 exceljs
 # PowerPoint ファイルの作成・編集
 pptxgenjs
+# システムモニター (依存 blessed-contrib の不正 semver のため mise ではなく npm 経由で管理)
+gtop
+# Claude Code 使用量集計 CLI (mise の sidecar lockdir を避け単一 global.lock を保つため npm 経由で管理)
+ccusage

@@ -3,6 +3,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$HOME/.config/mise/config.toml" ]; then
+  export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$HOME/.config/mise/config.toml"
+fi
 ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
 mkdir -p "$ROOT/tmp/tests"
 WORK_ROOT="$(mktemp -d "$ROOT/tmp/tests/maintenance.XXXXXX")"

@@ -2,3 +2,4 @@ ignore-scripts=true
 min-release-age=7
 allow-git=root
 allow-remote=root
+prefix=${HOME}/.local/share/npm-global

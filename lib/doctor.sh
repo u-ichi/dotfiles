@@ -262,7 +262,7 @@ check_command_shadowing() {
     return 2
   fi
 
-  local commands_str="${DOTFILES_SHADOW_COMMANDS:-tflint betterdisplaycli uv node npm codex}"
+  local commands_str="${DOTFILES_SHADOW_COMMANDS:-tflint betterdisplaycli uv node npm codex python3 bun terraform gh mkcert gws}"
   local issues=0
   local cmd found_lines
   for cmd in $commands_str; do
@@ -277,13 +277,13 @@ import sys
 cmd = sys.argv[1]
 paths = [line.strip() for line in sys.argv[2].splitlines() if line.strip()]
 home = sys.argv[3]
-# mise shims は版ファイルがあるディレクトリだけ版切替し、それ以外は後続 PATH へフォールバックする設計のため競合から除く
+# mise shims は版切替の入口であり、/usr/bin 配下は macOS 標準コマンド (python3 スタブ等) のため競合から除く
 mise_shims_prefix = os.path.join(home, ".local", "share", "mise", "shims") + os.sep
 
 unique_real = []
 display = []
 for p in paths:
-    if p.startswith(mise_shims_prefix):
+    if p.startswith(mise_shims_prefix) or p.startswith("/usr/bin/"):
         continue
     real = os.path.realpath(p)
     if real not in unique_real:
@@ -333,7 +333,7 @@ check_codex_quarantine() {
   fi
 
   cask_dir="$(dirname "$cask_bin")"
-  if command -v xattr &>/dev/null && xattr -l "$cask_dir" 2>/dev/null | grep -q 'com.apple.quarantine'; then
+  if command -v xattr &>/dev/null && grep -q 'com.apple.quarantine' < <(xattr -l "$cask_dir" 2>/dev/null); then
     echo "警告:     codex に com.apple.quarantine が残っています ($cask_dir)"
     return 1
   fi
@@ -770,6 +770,9 @@ run_dotfiles_check() {
   _doctor_run_section "$summary_mode" "Git hooks" check_git_hooks_path || issues=$((issues + 1))
   _doctor_run_section "$summary_mode" "pnpm 実行時設定" check_pnpm_runtime_config || issues=$((issues + 1))
   _doctor_run_section "$summary_mode" "Homebrew" check_homebrew_audit || issues=$((issues + 1))
+  if declare -F check_mise_audit >/dev/null 2>&1; then
+    _doctor_run_section "$summary_mode" "mise" check_mise_audit || issues=$((issues + 1))
+  fi
   _doctor_run_section "$summary_mode" "コマンド競合" check_command_shadowing || issues=$((issues + 1))
   _doctor_run_section "$summary_mode" "Codex quarantine" check_codex_quarantine || issues=$((issues + 1))
   _doctor_run_section "$summary_mode" "LaunchAgents 健全性" check_launchagents_hygiene || issues=$((issues + 1))

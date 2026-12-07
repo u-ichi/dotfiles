@@ -6,11 +6,11 @@ description: >
   必ずリポジトリ経由で管理する。
   TRIGGER when: ユーザーが「〇〇の設定を変えて」「〇〇を設定して」
   「gitの設定」「fishのalias追加」「ghosttyのフォント変えて」
-  「tmuxのキーバインド」「karabinerの設定」「pnpmの設定」「vscodeの設定」
+  「tmuxのキーバインド」「karabinerの設定」「miseの設定」「npmの設定」「pnpmの設定」「vscodeの設定」
   「herdrの設定」「orcaのフォント」「awsの設定」「macOS defaults」と依頼した時。
   DO NOT TRIGGER when: 設定ファイルの閲覧のみ、パッケージの追加（→ pkg-add）。
 argument-hint: "<tool> <what-to-change>"
-allowed-tools: Bash(bash *) Bash(git *) Bash(fish *) Bash(python3 *) Bash(taplo *) Bash(plutil *) Bash(pnpm *) Read Edit Write
+allowed-tools: Bash(bash *) Bash(git *) Bash(fish *) Bash(mise *) Bash(npm *) Bash(python3 *) Bash(taplo *) Bash(plutil *) Bash(pnpm *) Read Edit Write
 ---
 
 # Config Edit スキル
@@ -30,10 +30,10 @@ allowed-tools: Bash(bash *) Bash(git *) Bash(fish *) Bash(python3 *) Bash(taplo 
 | グループ | ツール | リポジトリ内のパス | コピー先 | 反映方法 |
 |---|---|---|---|---|
 | `fish` | Fish (メイン / プラグイン / 補完 / 関数) | `.config/fish/config.fish`, `fish_plugins`, `completions/`, `functions/<name>.fish` | `~/.config/fish/...` | `./install.sh config fish`（プラグイン更新も含める場合は `./install.sh fish`） |
-| `shell` | zsh / bash 起動設定 | `.config/zsh/{zshenv,zprofile}`, `.config/bash/bash_profile` | `~/.zshenv`, `~/.zprofile`, `~/.bash_profile` | `./install.sh config shell` |
+| `shell` | zsh / bash 起動設定（PATH 優先順・`NODE_PATH`） | `.config/zsh/{zshenv,zprofile}`, `.config/bash/bash_profile` | `~/.zshenv`, `~/.zprofile`, `~/.bash_profile` | `./install.sh config shell` |
 | `git` | Git | `.config/git/config` | `~/.gitconfig` | `./install.sh config git`（個人情報は `~/.config/git/config.local` に分離） |
-| `mise` | mise | `.config/mise/global.toml` | `~/.config/mise/config.toml` | `./install.sh config mise`（repo 内の untrusted 警告を避けるためソース側のみ `global.toml`） |
-| `npm` | npm | `.config/npm/npmrc` | `~/.npmrc` | `./install.sh config npm` |
+| `mise` | mise（CLI・言語ランタイム・設定・`NODE_PATH`） | `.config/mise/global.toml` | `~/.config/mise/config.toml` | `./install.sh config mise`（repo 内の untrusted 警告を避けるためソース側のみ `global.toml`。ロックファイル同期・ツール反映も含める場合は `./install.sh mise`、版上げと `.config/mise/global.lock` 更新は `./install.sh mise --upgrade --write-lock`） |
+| `npm` | npm（サプライチェーン防御・固定グローバル `prefix=${HOME}/.local/share/npm-global`） | `.config/npm/npmrc` | `~/.npmrc` | `./install.sh config npm` |
 | `pnpm` | pnpm 11+ | `.config/pnpm/config.yaml` | `~/Library/Preferences/pnpm/config.yaml` | `./install.sh config pnpm`（camelCase YAML 形式） |
 | `vscode` | Visual Studio Code | `.config/vscode/settings.json` | `~/Library/Application Support/Code/User/settings.json` | `./install.sh config vscode`（拡張導入も含める場合は `./install.sh vscode`） |
 | `ghostty` | Ghostty | `.config/ghostty/config` | `~/.config/ghostty/config` | `./install.sh config ghostty`、反映後 `Cmd+Shift+,` でリロード |
@@ -50,6 +50,7 @@ allowed-tools: Bash(bash *) Bash(git *) Bash(fish *) Bash(python3 *) Bash(taplo 
 
 | 対象 | リポジトリ内の管理箇所 | 実機への反映先・挙動 | 反映方法 |
 |---|---|---|---|
+| mise ロックファイル | `.config/mise/global.lock` | `lib/mise.sh`（`sync_mise_lock`）が存在時のみ 3-way ハッシュ保護付きで `~/.config/mise/mise.lock` へコピーし、`mise install --locked` と `mise reshim` を実行（`lint.sh` の許可リスト対象） | `./install.sh mise`（ロック更新・書き戻しは `./install.sh mise --upgrade [--write-lock]`） |
 | Karabiner | `.config/karabiner/karabiner.json` | `~/.config/karabiner/karabiner.json` へコピーし、差分がある場合のみ console user server（v17+ / 旧版両対応）を再起動 | `./install.sh karabiner` |
 | Orca | `.config/orca/settings.json` | `scripts/apply-orca-settings.py` が `~/Library/Application Support/orca` 配下の設定ファイルのうち `terminalFontFamily` / `terminalFontSize` のみ部分更新（Orca 終了中に実行） | `./install.sh orca` |
 | Docker | `lib/docker.sh`, `.config/launchd/com.u-kt.docker-disk-maintenance.plist` | Docker Desktop AutoStart の有効化とディスク保守 LaunchAgent の同期 | `./install.sh docker` |
@@ -160,7 +161,7 @@ Write ツールで `.config/<tool>/<file>` など適切な場所にファイル�
 
 ```bash
 # 全チェック実行（ShellCheck, fish --no-execute, tmux 隔離テスト・安全性検査,
-# Orca / Herdr / Backlog / Maintenance / Drift-check / Spotlight テスト,
+# Orca / Herdr / Backlog / Maintenance / Drift-check / Mise Phase 2 (scripts/test-mise-phase2.sh) / Spotlight テスト,
 # taplo (TOML), python3 json.tool (JSON), plutil (plist), 整合性チェック）
 ./lint.sh
 
@@ -175,6 +176,8 @@ Write ツールで `.config/<tool>/<file>` など適切な場所にファイル�
 ./install.sh config <group>
 
 # 専用ハンドラを持つ対象の例
+./install.sh mise                         # global.toml + global.lock 同期と locked 導入・reshim
+./install.sh mise --upgrade --write-lock  # ロック更新・導入後に .config/mise/global.lock へ書き戻し
 ./install.sh fish
 ./install.sh vscode
 ./install.sh herdr
@@ -192,7 +195,7 @@ Write ツールで `.config/<tool>/<file>` など適切な場所にファイル�
 #### 6c. 状態診断とツール別動作確認
 
 ```bash
-# 読み取り専用の総合状態検査（設定差分・部分同期・core.hooksPath・pnpm 実行時設定等）
+# 読み取り専用の総合状態検査（設定差分・部分同期・mise 監査・which -a 競合・core.hooksPath・pnpm 実行時設定等）
 ./install.sh check
 ```
 
@@ -201,7 +204,9 @@ Write ツールで `.config/<tool>/<file>` など適切な場所にファイル�
 | ツール | 確認方法 |
 |---|---|
 | Git | `git config --list` で該当設定を確認。フックは `git config --local --get core.hooksPath` が `hooks` であること |
-| Fish | `fish -c "<command>"` で動作確認、または新しいシェルで確認 |
+| Fish / zsh / bash | `fish -c "<command>"` や新しいシェルで PATH 優先順（`~/.local/share/mise/shims` → `~/.local/share/npm-global/bin` → `/opt/homebrew/bin`）と `NODE_PATH` を確認 |
+| mise | `./install.sh mise` 後に `mise ls --global`、`mise lock --global --check`、`./install.sh check` の mise 監査を確認 |
+| npm | `./install.sh config npm` 後に `npm config get prefix` が `~/.local/share/npm-global` であること、および `ignore-scripts` / `min-release-age` を確認 |
 | Ghostty | `./install.sh config ghostty` 後、`Cmd+Shift+,` でリロードして動作確認 |
 | tmux | `./install.sh config tmux` 後、`tmux source-file ~/.config/tmux/tmux.conf` または `prefix r`。sidebar 変更時は `.config/tmux/test-ai-sidebars-isolated.sh` で検証 |
 | Karabiner | `./install.sh karabiner` で差分があれば自動再起動される。反映されなければ Karabiner-Elements を確認 |
@@ -224,6 +229,22 @@ Write ツールで `.config/<tool>/<file>` など適切な場所にファイル�
 ### Fish の `functions/`
 
 Fish の `functions/` は個別ファイル単位で `copy.conf` に登録する方式。新しい関数ファイルを追加したら `copy.conf` の `# @group fish` に追記する。テーマ生成物（bobthefish, fisher 自動生成）は `.gitignore` で除外済み。
+
+### mise 設定とロックファイル
+
+- `.config/mise/global.toml`（コピー先 `~/.config/mise/config.toml`）でグローバル CLI ツール・言語ランタイム・`[settings]`・`[env]`（`NODE_PATH = "{{env.HOME}}/.local/share/npm-global/lib/node_modules"`）を管理する。リポジトリ側を `config.toml` にすると checkout 内で untrusted 警告が出るため `global.toml` と命名している。
+- `.config/mise/global.lock` は `copy.conf` には載せず、`lib/mise.sh`（`sync_mise_lock`）が存在時のみ `~/.config/mise/mise.lock` へ 3-way ハッシュ保護付きで同期する（`lint.sh` の許可リストに登録済み）。
+- `global.toml` でツールや版を変更した場合は `./install.sh mise --upgrade --write-lock` でロックファイルを更新して `.config/mise/global.lock` へ書き戻す。設定のみ同期する場合は `./install.sh config mise`、既存ロックでの再現同期は `./install.sh mise` を使う。
+
+### npm グローバル `prefix` と PATH 優先順
+
+- `.config/npm/npmrc`（コピー先 `~/.npmrc`）はサプライチェーン防御に加えて `prefix=${HOME}/.local/share/npm-global` を固定している。これにより `Npmfile` のグローバルパッケージが `mise` の Node.js 版切替を跨いで同じ場所に配置される。
+- Fish（`.config/fish/config.fish`）、zsh（`.config/zsh/{zshenv,zprofile}`）、bash（`.config/bash/bash_profile`）の PATH 優先順は次の順序で統一している。
+  1. `~/.local/share/mise/shims`
+  2. `~/.local/share/npm-global/bin`
+  3. `/opt/homebrew/bin`（zsh / bash では `/opt/homebrew/sbin` を含む）
+  4. Fish では続けて `~/.local/bin`
+- あわせて各シェル起動ファイルで `NODE_PATH="$HOME/.local/share/npm-global/lib/node_modules"` を設定する。PATH や `mise` / `npm` 周りの設定を変更した場合は、`./lint.sh` に組み込まれた `scripts/test-mise-phase2.sh` で整合性を検証する。
 
 ### pnpm 11 設定
 

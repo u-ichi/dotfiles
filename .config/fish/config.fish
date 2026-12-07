@@ -1,7 +1,6 @@
-# Herdr の vendored libghostty-vt は Zig 0.15.2 固定。versioned formula は keg-only のため明示する。
-# mise の shims は .node-version / .nvmrc を置くプロジェクトで Nodefile の版へ切り替えるため最前列に置く。
-# 版指定の無い場所では shims が PATH 上の次の node (/opt/homebrew/bin/node) へ fallback する。
-fish_add_path ~/.local/share/mise/shims /opt/homebrew/opt/zig@0.15/bin /opt/homebrew/bin ~/.local/bin
+# mise の shims を最前列に置き、global.toml のツールと .node-version / .nvmrc / .terraform-version の切替を有効にする。
+# Npmfile のグローバルパッケージ配置先 (~/.local/share/npm-global/bin) を shims の後ろ・Homebrew の前に置く。
+fish_add_path ~/.local/share/mise/shims ~/.local/share/npm-global/bin /opt/homebrew/bin ~/.local/bin
 
 # SSH 経由では接続元の Ghostty TERM が渡るが、接続先に terminfo が無い場合がある。
 # tmux は起動前の TERM を参照するため、未知なら広く入っている xterm-256color に落とす。
@@ -10,6 +9,9 @@ if test "$TERM" = xterm-ghostty; and begin; set -q SSH_CONNECTION; or set -q SSH
         set -gx TERM xterm-256color
     end
 end
+
+# Npmfile で導入したグローバルパッケージを Node.js の版切替を跨いで解決する
+set -gx NODE_PATH "$HOME/.local/share/npm-global/lib/node_modules"
 
 # mkcert のルート CA を Node.js に信頼させる（ctxledger MCP 等の自己署名証明書用）
 set -gx NODE_EXTRA_CA_CERTS "$HOME/Library/Application Support/mkcert/rootCA.pem"

@@ -15,11 +15,12 @@ cd dotfiles
 `install.sh` が初回セットアップと日常更新を一括で行う。
 
 1. `git config core.hooksPath hooks` を設定し、`hooks/pre-commit` を有効化
-2. Brewfile からパッケージをインストール・更新（管理者権限が要る cask は `./install.sh sudo` に分離）
+2. Brewfile から起動基盤・OS 依存 CLI・`mise` 本体・GUI cask をインストール・更新（管理者権限が要る cask は `./install.sh sudo` に分離）
 3. 設定ファイルを `~/` 配下へ 3-way hash 比較付きでコピー（実機側の未取り込み変更は既定で保護）
-4. Git のユーザー情報を対話的に設定（`~/.config/git/config.local`）
-5. Claude Code / Grok Build / Herdr (+ plugin) / mkcert / Terraform / Node.js 版 (`mise`) / npm / Backlog.md / Playwright / Python tools / Fisher を同期
-6. macOS defaults・Spotlight 除外・Docker 設定を適用
+4. `mise` (`.config/mise/global.toml` / `global.lock`) から開発系 CLI ツールと言語ランタイム (Node.js / Python / Java / Rust / Zig / Terraform / tflint / gws 等) を導入・reshim
+5. Git のユーザー情報を対話的に設定（`~/.config/git/config.local`）
+6. Claude Code / Grok Build / Herdr (+ plugin) / mkcert ローカル CA 状態確認 / npm (`~/.local/share/npm-global`) / Playwright / Backlog.md / Python tools / Fisher を同期
+7. macOS defaults・Spotlight 除外・Docker 設定を適用
 
 管理者権限が要る cask の導入・更新と `mkcert` ローカル CA のシステム登録を行う場合:
 
@@ -57,10 +58,17 @@ Fish 設定と Fisher プラグインだけを復元する場合:
 ./install.sh fish
 ```
 
+`mise` 管理の CLI ツールと言語ランタイムだけを同期・更新する場合:
+
+```bash
+./install.sh mise                   # global.toml / global.lock を同期しロック済み版を導入
+./install.sh mise --upgrade         # ロックファイルを最新へ更新して導入（--write-lock で repo へ書き戻し可）
+```
+
 Brewfile に登録した CLI や GUI アプリだけを導入する場合:
 
 ```bash
-./install.sh brew dicklesworthstone/tap/cass ccusage
+./install.sh brew tmux htop
 ./install.sh brew deskpad
 ```
 

@@ -3,6 +3,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# 隔離テストが HOME を一時ディレクトリへ差し替えても、実環境の mise グローバル設定を未信頼扱いしないようにする
+if [ -f "$HOME/.config/mise/config.toml" ]; then
+  export MISE_TRUSTED_CONFIG_PATHS="${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$HOME/.config/mise/config.toml"
+fi
 errors=0
 PARITY_ONLY=0
 
@@ -63,6 +67,7 @@ config_allowlist_globs = [
     ".config/karabiner/karabiner.json",     # install.sh の sync_karabiner() でコピー + reload
     ".config/orca/settings.json",           # lib/orca.sh + scripts/apply-orca-settings.py で部分更新
     ".config/launchd/*.plist",              # lib/docker.sh / lib/maintenance.sh が展開するテンプレート
+    ".config/mise/global.lock",             # lib/mise.sh が存在時のみ 3-way ハッシュ保護付きで同期
     ".config/herdr/test_reflow_clipboard.py",   # リポジトリ内ユニットテスト
     ".config/tmux/test-ai-sidebars-isolated.sh", # リポジトリ内隔離テスト
 ]
@@ -235,6 +240,7 @@ PY
   local f
   while IFS= read -r f; do
     [ -z "$f" ] && continue
+    [ -f "$SCRIPT_DIR/$f" ] || continue
     echo "  $f"
     if command -v plutil &>/dev/null; then
       plutil -lint "$SCRIPT_DIR/$f" >/dev/null || errors=$((errors + 1))
@@ -260,6 +266,7 @@ echo "=== ShellCheck ==="
 if command -v shellcheck &>/dev/null; then
   while IFS= read -r f; do
     [ -z "$f" ] && continue
+    [ -f "$SCRIPT_DIR/$f" ] || continue
     echo "  $f"
     shellcheck -x "$SCRIPT_DIR/$f" || errors=$((errors + 1))
   done <<< "$(git -C "$SCRIPT_DIR" ls-files -z --cached --others --exclude-standard | tr '\0' '\n' | grep -E '\.sh$' || true)"
@@ -307,11 +314,22 @@ else
 fi
 echo ""
 
+# === Phase 2 mise 移行テスト ===
+echo "=== Mise Phase 2 tests ==="
+if [ -f "$SCRIPT_DIR/scripts/test-mise-phase2.sh" ]; then
+  bash "$SCRIPT_DIR/scripts/test-mise-phase2.sh" || errors=$((errors + 1))
+else
+  echo "  エラー: scripts/test-mise-phase2.sh がありません"
+  errors=$((errors + 1))
+fi
+echo ""
+
 # === Fish 構文チェック ===
 echo "=== Fish ==="
 if command -v fish &>/dev/null; then
   while IFS= read -r f; do
     [ -z "$f" ] && continue
+    [ -f "$SCRIPT_DIR/$f" ] || continue
     echo "  $f"
     fish --no-execute "$SCRIPT_DIR/$f" || errors=$((errors + 1))
   done <<< "$(git_files_by_ext fish)"
@@ -366,6 +384,7 @@ echo "=== TOML ==="
 if command -v taplo &>/dev/null; then
   while IFS= read -r f; do
     [ -z "$f" ] && continue
+    [ -f "$SCRIPT_DIR/$f" ] || continue
     echo "  $f"
     taplo check "$SCRIPT_DIR/$f" || errors=$((errors + 1))
   done <<< "$(git_files_by_ext toml)"

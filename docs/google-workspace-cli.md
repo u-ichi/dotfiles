@@ -1,10 +1,16 @@
 # Google Workspace CLI (`gws`)
 
-Google Workspace API を terminal から扱うための `gws` CLI は Homebrew と dotfiles の
-`install.sh` で管理する。
+Google Workspace API を terminal から扱うための `gws` CLI は `.config/mise/global.toml`
+(`github:googleworkspace/cli`) と `./install.sh mise` で管理する。
 
 ```bash
-./install.sh gws
+./install.sh mise
+```
+
+版を最新へ上げる場合はロックファイル更新付きで実行する。
+
+```bash
+./install.sh mise --upgrade
 ```
 
 初回認証は手元の shell で実行する。
@@ -17,8 +23,8 @@ gws auth login
 認証情報は `gws` 側の設定ディレクトリや OS keyring に保存される。OAuth token、credential
 file、service account key はこのリポジトリに置かない。
 
-通常の `./install.sh` でも `Brewfile` 経由で `googleworkspace-cli` は管理対象に
-含まれる。`gws` だけを明示的に入れる/更新する時は上記の専用 mode を使う。
+通常の `./install.sh` でも `mise` 同期の中で `gws` は導入される。`mise` 管理ツールだけを
+同期・更新する時は上記の専用 mode を使う。
 
 ## Codex からの利用方針
 

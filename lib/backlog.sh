@@ -105,7 +105,7 @@ ensure_backlog_head() (
     return 1
   fi
   if ! command -v bun &>/dev/null; then
-    echo "エラー: bun が見つかりません。Brewfile を反映してから再実行してください"
+    echo "エラー: bun が見つかりません。./install.sh mise を実行してから再実行してください"
     return 1
   fi
 
