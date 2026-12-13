@@ -11,6 +11,7 @@
 ├── lint.sh                                     # ShellCheck / fish / taplo / json / 整合性チェックと自動テスト
 ├── copy.conf                                   # コピー定義 (`# @group <name>` と ソース → コピー先の宣言)
 ├── Herdrfile                                   # Herdr plugin の source / version / commit 固定一覧
+├── Edgewisefile                                # Edgewise の GitHub source / commit 固定
 ├── scripts/
 │   ├── apply-orca-settings.py                  #   Orca 設定ファイルの部分更新と `--check` 読み取り検査
 │   ├── check-tmux-safety.sh                    #   default tmux server を落とす unsafe command の検出
@@ -37,6 +38,7 @@
 │   ├── defaults.sh                             #   macOS defaults / Spotlight 除外の適用と読み取り検査
 │   ├── docker.sh                               #   Docker Desktop 自動起動・ディスク保守 LaunchAgent の同期と検査
 │   ├── doctor.sh                               #   読み取り専用の総合 drift / hygiene 診断 (`check` / `doctor`)
+│   ├── edgewise.sh                             #   Edgewise の固定 commit ビルド・自己署名・導入と検査
 │   ├── herdr.sh                                #   Herdr 本体確認・設定同期・plugin 同期
 │   ├── maintenance.sh                          #   日次メンテナンス / 定期 drift 通知 LaunchAgent の同期
 │   ├── mise.sh                                 #   mise グローバルツール・ロックファイルの同期・更新・読み取り監査
@@ -141,7 +143,7 @@
 
 | スクリプト | 役割 |
 |-----------|------|
-| `install.sh` | 初回セットアップ・日常更新・診断の単一エントリポイント。宣言的な MODE レジストリを持ち、`--force` オプションと各 MODE (`all` / `check` / `doctor` / `diff` / `pull` / `config` / `brew` / `sudo` / `mise` / `antigravity` / `orca` / `herdr` / `python` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `drift-check` / `spotlight`) を実行する。`all` では `git config core.hooksPath hooks` の設定、Brewfile 適用、設定ファイルコピー、`mise` グローバルツール同期、VS Code 拡張、Karabiner、Git ローカル設定、AWS 設定、Claude Code / Grok Build / Herdr / mkcert ローカル CA 状態確認 / npm / Playwright / Backlog.md / Python tools / Fisher / macOS defaults / Spotlight 除外 / Docker 設定を順に同期する |
+| `install.sh` | 初回セットアップ・日常更新・診断の単一エントリポイント。宣言的な MODE レジストリを持ち、`--force` オプションと各 MODE (`all` / `check` / `doctor` / `diff` / `pull` / `config` / `brew` / `sudo` / `mise` / `antigravity` / `orca` / `edgewise` / `herdr` / `python` / `npm` / `backlog` / `playwright` / `vscode` / `fish` / `karabiner` / `defaults` / `docker` / `maintenance` / `drift-check` / `spotlight`) を実行する。`all` では `git config core.hooksPath hooks` の設定、Brewfile 適用、設定ファイルコピー、`mise` グローバルツール同期、VS Code 拡張、Karabiner、Git ローカル設定、AWS 設定、Claude Code / Grok Build / Herdr / mkcert ローカル CA 状態確認 / npm / Playwright / Backlog.md / Python tools / Fisher / macOS defaults / Spotlight 除外 / Docker 設定を順に同期する |
 | `lib/copy.sh` | `copy.conf` の `@group` 解析、3-way hash 状態管理 (`applied-hashes.json`)、集中バックアップ、`sync_files` / `sync_copy_group` / `check_copy_files` / `diff_copy_files` / `pull_copy_target` を提供する |
 | `lib/mise.sh` | `.config/mise/global.toml`・`.config/mise/global.lock` の同期 (`sync_mise_lock`)、グローバルツール導入 (`ensure_mise_tools`)、ロックファイル更新 (`upgrade_mise_tools [--write-lock]`)、読み取り専用監査 (`check_mise_audit`) を提供する |
 | `lib/doctor.sh` | `run_dotfiles_check [--summary]` を提供し、`copy.conf` / Karabiner / 部分同期 5 種 (`orca` / `antigravity` / `docker` / `aws` / `defaults`・Spotlight) / `core.hooksPath` / `pnpm config list --json` / Homebrew (`brew bundle check`・`cleanup` dry-run・admin cask・`brew trust`) / `mise` (ロックファイル同期・`mise lock --global --check`・`mise ls --global --missing`) / `which -a` コマンド競合・`codex` quarantine / LaunchAgent plist 整合性 / `~/.local/bin` 衛生状態を読み取り専用で一括診断する |
@@ -149,6 +151,7 @@
 | `lib/backlog.sh` | Backlog.md の公式 `origin` を確認し、通常は `origin/main` を取得してビルドする。managed manifest がある場合は指定した base commit を一時展開し、管理済み patch を順番に適用してビルドする |
 | `lib/antigravity.sh` | `Brewfile` から `antigravity-cli` cask を導入し、`u-ichi/gemini-config` (`antigravity/settings.json`) を `~/.local/share/dotfiles/gemini-config` へ同期したうえで `~/.gemini/antigravity-cli/settings.json` へ部分マージ（3-way 権限集合差分と読み戻し検証付き）および読み取り専用検査を行う |
 | `lib/herdr.sh` | Herdr 本体の存在確認、Herdrfile の plugin 同期、Herdr 専用 mode の設定コピーを行う。版不一致は非破壊の警告として扱い、`all` では後続の dotfiles 同期を継続する |
+| `lib/edgewise.sh` | `Edgewisefile` の commit を `~/.local/share/dotfiles/edgewise` に取得してビルドし、ログインキーチェーンの自己署名証明書 `dotfiles Edgewise Local Signing`（無ければ作成）で署名し直して `/Applications/Edgewise.app` と入れ替える。署名の要件が bundle ID と証明書で決まるため、更新しても「入力監視」と「アクセシビリティ」の許可が残る。`check_edgewise` は記録した commit と署名を読み取り専用で検査する |
 | `scripts/docker-disk-maintenance.sh` | Docker Desktop の `Docker.raw` とホスト空き容量を確認し、古い build cache と未使用 image / stopped container / unused network と、どのコンテナにも付いていない無名の volume を削除し、空いた分を `fstrim` で macOS に返す。名前付きの volume は削除しない |
 | `scripts/cleanup-local-disk.sh` | Codex Crashpad dump、crude-morning-report の SQLite backup、aws-cliniconnect-terraform の `.terraform` cache、Homebrew cache を整理する。`WORKSPACE_ROOT` は既定で `$HOME/agent`（`--workspace-root` または `DOTFILES_CLEANUP_WORKSPACE_ROOT` / `DOTFILES_WORKSPACE_ROOT` で上書き可能、`""` と `/` は拒否）とし、存在しないプロジェクトディレクトリはエラーにせずスキップする。既定は dry-run、日次メンテナンスでは `--apply` で実行する |
 | `scripts/daily-maintenance.sh` | dotfiles worktree が clean の場合に `git pull --ff-only` と `./install.sh` を実行し、その後 `cleanup-local-disk.sh --apply`、Codex 要約、Slack 投稿を行う |
@@ -225,6 +228,7 @@ MODE を追加・変更する場合、認証情報や手動ログインなど re
 | `mise` | `ensure_mise_tools` で `.config/mise/global.toml` と `.config/mise/global.lock` を同期し `mise install [--locked]`・`mise reshim` を実行。`--upgrade` 指定時は `upgrade_mise_tools` で `mise lock --global --bump` → `mise install --locked` → `mise reshim` を実行（`--write-lock` で `.config/mise/global.lock` へ書き戻し可能） | `all` に `ensure_mise_tools` を含む（`--upgrade` は明示更新のみ） |
 | `antigravity` | `Brewfile` の `antigravity-cli` cask を `brew bundle --no-upgrade` で導入し、`u-ichi/gemini-config` (`antigravity/settings.json`) から `~/.gemini/antigravity-cli/settings.json` へ設定を部分マージ | `all` の `sync_homebrew` と `sync_antigravity_settings --allow-skip` に含む |
 | `herdr` | Herdr 本体確認、Herdr 設定ファイルコピー、`Herdrfile` の plugin 同期。同期失敗は専用 mode の終了 code へ反映 | `all` に含む |
+| `edgewise` | `install_edgewise` で `Edgewisefile` の commit から Edgewise をビルド・署名し、起動中の同じアプリを終了して入れ替える。導入した commit を `edgewise.sha` に記録する | 例外（XENEON EDGE を接続した Mac だけで明示導入） |
 | `python` | `ensure_python_tools` (`Pythonfile` を `~/.local/share/dotfiles/python-site/<X.Y>` へ `uv pip install --target` し、user site の `.pth` で `mise` 管理の `python3` に載せる。python の minor 更新は state 比較で検出して入れ直す) | `all` に含む |
 | `npm` | `update_npm_globals` (`Npmfile` を `.config/npm/npmrc` の固定 `prefix` (`~/.local/share/npm-global`) へ導入) | `all` に含む |
 | `orca` | `Brewfile` の `font-moralerspace-hw` だけを導入し、`.config/orca/settings.json` を終了中のローカル Orca に適用 | `all` に含む（起動中はスキップ継続） |
