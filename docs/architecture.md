@@ -298,7 +298,7 @@ repo 側を `config.toml` の名前にすると、checkout や worktree の中�
 `Pythonfile` の導入先は専用 venv ではなく、`~/.local/share/dotfiles/python-site/<X.Y>`
 (dotfiles 専用 dir) で、これを `command -v python3` が指す `mise` 管理の `python = "3.14"` の user site へ置く
 `dotfiles-python-tools.pth` で sys.path に載せる。`mise` で Python 系列を固定し shims を PATH 先頭に置くことで、
-Homebrew の `ollama` 推移依存 (`python@3.15`) による意図しない Python 昇格と ABI 破壊を遮断する。
+Homebrew の formula の推移依存による意図しない Python 昇格と ABI 破壊を遮断する。
 venv に隔離すると、venv を知らない呼び出し側 (別プロジェクトの agent 等) が `python3 -c "import docx"` で
 「ライブラリの無い環境」と判断して自作に走るため、素の python3 から見える形にする。
 `mise` の python site-packages 本体には書き込まないためランタイム本体は壊れない。

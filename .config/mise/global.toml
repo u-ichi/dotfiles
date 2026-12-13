@@ -20,7 +20,7 @@ NODE_PATH = "{{env.HOME}}/.local/share/npm-global/lib/node_modules"
 # === 言語ランタイム・ビルドツール ===
 # 配列先頭 (26) をプロジェクト外の既定版とし、プロジェクトの .node-version / .nvmrc で 24.19.0 / 22 へ切り替える
 node = ["26", "24.19.0", "22"]
-# 既存の python-site/3.14 に揃え、Homebrew の ollama 推移依存 (python@3.15) による ABI 破壊を遮断する
+# 既存の python-site/3.14 に揃え、Homebrew の formula の推移依存による Python の意図しない昇格と ABI 破壊を遮断する
 python = "3.14"
 # gradle / kotlin 用の JVM。mise shim 経由で JAVA_HOME が自動注入される
 java = "temurin-21"

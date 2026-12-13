@@ -25,7 +25,6 @@ brew 'git-lfs'
 # `herdr update --handoff` (live handoff 更新) の対象外のため brew では入れない。
 brew 'htop'
 brew 'mise'
-brew 'ollama'
 brew 'poppler'
 brew 'pstree'
 brew 'sqlite'
