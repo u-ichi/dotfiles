@@ -1,0 +1,3 @@
+# 形式: GitHub source|commit SHA
+# tag の移動でビルド対象が変わらないように commit SHA に固定する。
+u-ichi/edgewise|02e166e63fd604d95f4d22bb98591434b8ffb23a
