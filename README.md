@@ -72,6 +72,16 @@ Brewfile に登録した CLI や GUI アプリだけを導入する場合:
 ./install.sh brew deskpad
 ```
 
+## Corsair XENEON EDGE のタッチ操作
+
+XENEON EDGE を接続した Mac で `./install.sh edgewise` を実行する。
+引数なしの `./install.sh` では Edgewise を導入しない。
+導入後は `/Applications/Edgewise.app` を手動で起動する。
+初回だけ「システム設定」の「プライバシーとセキュリティ」で「入力監視」と「アクセシビリティ」を許可する。
+
+更新時は `Edgewisefile` の commit SHA を書き換える PR をマージし、変更を反映した Mac で `./install.sh edgewise` を再実行する。
+署名にはログインキーチェーンの自己署名証明書を再利用する。
+
 ## 定期チェックと日次メンテナンス
 
 日次メンテナンス（自動更新・掃除）は停止中で、引数なしの `./install.sh` では登録しない。

@@ -11,6 +11,7 @@ source "$SCRIPT_DIR/lib/docker.sh"
 source "$SCRIPT_DIR/lib/aws.sh"
 source "$SCRIPT_DIR/lib/mise.sh"
 source "$SCRIPT_DIR/lib/herdr.sh"
+source "$SCRIPT_DIR/lib/edgewise.sh"
 source "$SCRIPT_DIR/lib/python.sh"
 source "$SCRIPT_DIR/lib/playwright.sh"
 source "$SCRIPT_DIR/lib/maintenance.sh"
@@ -33,6 +34,7 @@ INSTALL_MODES=(
   "brew:Brewfile 登録済みの formula・cask を個別導入 <pkg>..."
   "antigravity:Antigravity CLI の導入と u-ichi/gemini-config からの設定同期"
   "orca:Orca フォント・設定を同期"
+  "edgewise:Edgewise を固定した commit からビルドして署名・導入 (明示導入のみ)"
   "herdr:Herdr 本体・設定・plugin を同期"
   "mise:mise グローバルツール・言語ランタイムを同期 [--upgrade [--write-lock]]"
   "python:Python 自動化パッケージを同期"
@@ -489,6 +491,12 @@ if [ "$MODE" = "orca" ]; then
   echo "=== Orca フォント・設定同期 ==="
   ensure_orca_font
   sync_orca_settings
+  echo "完了しました"
+  exit 0
+fi
+
+if [ "$MODE" = "edgewise" ]; then
+  install_edgewise
   echo "完了しました"
   exit 0
 fi
