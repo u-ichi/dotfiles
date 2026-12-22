@@ -53,6 +53,7 @@ Zsh、Bash、Fish、Git の設定は `./install.sh config fish shell git` で反
 
 - Docker Desktop が Fish、Bash、ログイン時の Zsh の設定の先頭に追加した PATH
 - agent-host が `~/.zshenv` の末尾に追加した T3 Code telemetry と local-bin PATH
+- Homebrew が `~/.zprofile` の先頭に追加した `brew shellenv`
 - Codex installer が `~/.zprofile` の末尾に追加した PATH
 - `~/.gitconfig` の末尾にある GitHub と Gist の認証ヘルパー、作成者の名前とメールアドレス
 

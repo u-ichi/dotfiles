@@ -683,7 +683,16 @@ export PATH="$PATH:/Users/demo/.docker/bin"
 
 EOF
   printf 'export PATH=/bin\n' > "$repo/zprofile"
-  cat "$repo/docker" "$repo/zprofile" > "$HOME/.zprofile"
+  cat >> "$repo/docker" <<'EOF'
+eval "$(/opt/homebrew/bin/brew shellenv)"
+
+EOF
+  cat > "$repo/codex" <<'EOF'
+# >>> Codex installer >>>
+export PATH="$HOME/.local/bin:$PATH"
+# <<< Codex installer <<<
+EOF
+  cat "$repo/docker" "$repo/zprofile" "$repo/codex" > "$HOME/.zprofile"
   printf '[init]\n\tdefaultBranch = main\n' > "$repo/gitconfig"
   printf '[credential "https://github.com"]\n\thelper = demo\n[author]\n\tname = Local\n' > "$repo/local"
   cat "$repo/gitconfig" "$repo/local" > "$HOME/.gitconfig"
@@ -695,7 +704,7 @@ EOF
   bash "$repo/install.sh" config shell >/dev/null
   python3 -c 'import os, stat; assert stat.S_IMODE(os.stat(os.path.expanduser("~/.zshenv")).st_mode) == 0o640'
   cmp "$HOME/.zshenv" <(cat "$repo/zshenv" "$repo/agent-blocks")
-  cmp "$HOME/.zprofile" <(cat "$repo/docker" "$repo/zprofile")
+  cmp "$HOME/.zprofile" <(cat "$repo/docker" "$repo/zprofile" "$repo/codex")
   cmp "$HOME/.gitconfig" <(cat "$repo/gitconfig" "$repo/local")
   bash -c 'source "$DOTFILES_DIR/lib/copy.sh"; check_copy_files' >/dev/null
   echo 'export LOCAL=1' >> "$HOME/.zshenv"

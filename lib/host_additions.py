@@ -32,6 +32,12 @@ def parts(dest, *, strict=False):
         match = DOCKER.match(data)
         if match:
             head, data = match.group(), data[match.end():]
+    if name == ".zprofile":
+        brew = b'eval "$(/opt/homebrew/bin/brew shellenv)"\n'
+        if data.startswith(brew):
+            extra = brew + (b"\n" if data[len(brew):].startswith(b"\n") else b"")
+            head += extra
+            data = data[len(extra):]
     if name == ".gitconfig":
         match = GIT_LOCAL.search(data)
         if match:
