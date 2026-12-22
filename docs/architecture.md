@@ -117,6 +117,8 @@
 
 ### 3-way hash 状態と集中バックアップ
 
+`lib/host_additions.py` は [README の部分同期](../README.md#差分診断と部分同期) に挙げた実機の追記を分離する。比較、差分表示、逆同期は管理部分だけを使う。更新時は新しい管理部分に元の追記を戻してから、既存のファイルを退避して入れ替える。
+
 `lib/copy.sh` は前回適用時の SHA-256 を `${DOTFILES_STATE_DIR:-$HOME/.local/state/dotfiles}/applied-hashes.json` に記録し、リポジトリ側・実機側・前回適用値の 3 者を比較して各ファイルを次の 6 状態に分類する。
 
 - `match`: リポジトリ側と実機側が一致

@@ -241,7 +241,7 @@ classify_copy_file() {
   local state_file
   state_file="$(_applied_hashes_path)"
 
-  python3 - "$src_abs" "$dest_abs" "$state_file" "$DOTFILES_DIR" <<'PY'
+  python3 -B - "$src_abs" "$dest_abs" "$state_file" "$DOTFILES_DIR" <<'PY'
 import hashlib
 import json
 import os
@@ -262,6 +262,9 @@ def sha256_file(path: str) -> str:
 
 
 src_abs, dest_abs, state_file, dotfiles_dir = sys.argv[1:5]
+sys.path.insert(0, os.path.join(dotfiles_dir, "lib"))
+from host_additions import managed_hash
+
 dotfiles_norm = norm(dotfiles_dir)
 dest_norm = norm(dest_abs)
 
@@ -311,7 +314,7 @@ if os.path.isdir(dest_abs):
         print("conflict")
     sys.exit(0)
 
-live_hash = sha256_file(dest_abs)
+live_hash = managed_hash(dest_abs, sha256_file)
 if repo_hash == live_hash:
     print("match")
 elif base_hash is None:
@@ -437,6 +440,34 @@ prepare_copy_dest() {
   fi
 }
 
+_has_host_additions() {
+  case "$1" in
+    "$HOME"/.zshenv|"$HOME"/.zprofile|"$HOME"/.bash_profile|"$HOME"/.config/fish/config.fish|"$HOME"/.gitconfig) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# コピー前に追記を合成する。退避後に読み出すと元のファイルはもう無い。
+_install_copy_file() {
+  local src="$1" dest="$2" staged
+  prepare_copy_dest "$src" "$dest" || return 1
+  if [ ! -f "$dest" ]; then
+    cp -p "$src" "$dest"
+    return
+  fi
+  if ! _has_host_additions "$dest"; then
+    backup_path "$dest" || return 1
+    cp -p "$src" "$dest"
+    return
+  fi
+  staged="$(mktemp "$dest.dotfiles.XXXXXX")" || return 1
+  if ! python3 "$DOTFILES_DIR/lib/host_additions.py" render "$src" "$dest" > "$staged" ||
+    ! backup_path "$dest" || ! mv "$staged" "$dest"; then
+    rm -f "$staged"
+    return 1
+  fi
+}
+
 copy_file() {
   local src="$1"
   local dest="$2"
@@ -453,22 +484,14 @@ copy_file() {
       return 0
       ;;
     missing-live|repo-changed)
-      prepare_copy_dest "$src" "$dest"
-      if [ -e "$dest" ] || [ -L "$dest" ]; then
-        backup_path "$dest"
-      fi
-      cp -p "$src" "$dest"
+      _install_copy_file "$src" "$dest" || return 1
       _record_applied_hash "$src" "$dest" "$rel_src"
       echo "コピー:   $dest ← $src"
       return 0
       ;;
     live-changed|conflict|untracked-diff)
       if [ "${DOTFILES_FORCE:-0}" = "1" ]; then
-        prepare_copy_dest "$src" "$dest"
-        if [ -e "$dest" ] || [ -L "$dest" ]; then
-          backup_path "$dest"
-        fi
-        cp -p "$src" "$dest"
+        _install_copy_file "$src" "$dest" || return 1
         _record_applied_hash "$src" "$dest" "$rel_src"
         echo "上書き:   $dest ← $src (--force, 状態: $status)"
         return 0
@@ -623,7 +646,7 @@ _check_expanded_pairs() {
   local state_file
   state_file="$(_applied_hashes_path)"
 
-  python3 - "$summary_mode" "$label" "$DOTFILES_DIR" "$state_file" "$@" <<'PY'
+  python3 -B - "$summary_mode" "$label" "$DOTFILES_DIR" "$state_file" "$@" <<'PY'
 import hashlib
 import json
 import os
@@ -648,6 +671,9 @@ label = sys.argv[2]
 dotfiles_dir = sys.argv[3]
 state_file = sys.argv[4]
 raw_entries = sys.argv[5:]
+sys.path.insert(0, os.path.join(dotfiles_dir, "lib"))
+from host_additions import managed_hash
+
 dotfiles_norm = norm(dotfiles_dir)
 
 state = {}
@@ -702,7 +728,7 @@ for group, rel_src, src_abs, dest_abs, preset in expanded:
             elif not os.path.isfile(dest_abs):
                 status = "untracked-diff" if base_hash is None else ("live-changed" if repo_hash == base_hash else "conflict")
             else:
-                live_hash = sha256_file(dest_abs)
+                live_hash = managed_hash(dest_abs, sha256_file)
                 if repo_hash == live_hash:
                     status = "match"
                 elif base_hash is None:
@@ -716,7 +742,7 @@ for group, rel_src, src_abs, dest_abs, preset in expanded:
         elif os.path.isdir(dest_abs):
             status = "untracked-diff" if base_hash is None else ("live-changed" if repo_hash == base_hash else "conflict")
         else:
-            live_hash = sha256_file(dest_abs)
+            live_hash = managed_hash(dest_abs, sha256_file)
             if repo_hash == live_hash:
                 status = "match"
             elif base_hash is None:
@@ -883,7 +909,7 @@ diff_copy_files() {
   for line in "${targets[@]}"; do
     IFS=$'\t' read -r group rel_src dest_abs <<< "$line"
     src_abs="$DOTFILES_DIR/$rel_src"
-    status="$(classify_copy_file "$src_abs" "$dest_abs")"
+    status="$(classify_copy_file "$src_abs" "$dest_abs")" || return 1
     [ "$status" = "match" ] && continue
 
     diff_count=$((diff_count + 1))
@@ -892,6 +918,8 @@ diff_copy_files() {
       echo "(live ファイルが存在しません: $dest_abs)"
     elif [ -d "$dest_abs" ]; then
       echo "(live 側はディレクトリです: $dest_abs)"
+    elif _has_host_additions "$dest_abs"; then
+      python3 "$DOTFILES_DIR/lib/host_additions.py" diff "$src_abs" "$dest_abs" || return 1
     else
       diff -u "$src_abs" "$dest_abs" || true
     fi
@@ -939,8 +967,12 @@ pull_copy_target() {
       continue
     fi
     echo "=== pull: $dest_abs → $rel_src ==="
-    diff -u "$src_abs" "$dest_abs" || true
-    cp -p "$dest_abs" "$src_abs"
+    if _has_host_additions "$dest_abs"; then
+      python3 "$DOTFILES_DIR/lib/host_additions.py" pull "$src_abs" "$dest_abs" || return 1
+    else
+      diff -u "$src_abs" "$dest_abs" || true
+      cp -p "$dest_abs" "$src_abs"
+    fi
     _record_applied_hash "$src_abs" "$dest_abs" "$rel_src"
     echo "逆同期:   $rel_src ← $dest_abs"
   done
