@@ -675,6 +675,7 @@ export PATH="$HOME/.local/bin:$PATH"
 # <<< agent-host: local-bin PATH <<<
 EOF
   cat "$repo/agent-blocks" >> "$HOME/.zshenv"
+  chmod 640 "$HOME/.zshenv"
   cat > "$repo/docker" <<'EOF'
 # The following lines were added by Docker Desktop to add commands to your PATH.
 export PATH="$PATH:/Users/demo/.docker/bin"
@@ -692,6 +693,7 @@ EOF
   echo '# updated' >> "$repo/gitconfig"
   bash "$repo/install.sh" config shell >/dev/null
   bash "$repo/install.sh" config shell >/dev/null
+  python3 -c 'import os, stat; assert stat.S_IMODE(os.stat(os.path.expanduser("~/.zshenv")).st_mode) == 0o640'
   cmp "$HOME/.zshenv" <(cat "$repo/zshenv" "$repo/agent-blocks")
   cmp "$HOME/.zprofile" <(cat "$repo/docker" "$repo/zprofile")
   cmp "$HOME/.gitconfig" <(cat "$repo/gitconfig" "$repo/local")
@@ -705,6 +707,20 @@ EOF
   bash "$repo/install.sh" pull "$HOME/.gitconfig" >/dev/null
   grep -q 'defaultBranch = demo' "$repo/gitconfig" || fail "管理部分が逆同期されませんでした"
   ! grep -q 'helper = demo' "$repo/gitconfig" || fail "Git の追記が逆同期されました"
+  echo '[local]' >> "$HOME/.gitconfig"
+  local file
+  for file in .gitconfig .zshenv; do
+    cp "$HOME/$file" "$repo/$file.before"
+    if bash "$repo/install.sh" pull "$HOME/$file" >/dev/null 2>&1; then
+      fail "追記の後に編集がある $file を逆同期しました"
+    fi
+  done
+  if bash "$repo/install.sh" config shell --force >/dev/null 2>&1; then
+    fail "追記を分離できない設定を強制上書きしました"
+  fi
+  for file in .gitconfig .zshenv; do
+    cmp "$HOME/$file" "$repo/$file.before"
+  done
 )
 
 test_host_additions

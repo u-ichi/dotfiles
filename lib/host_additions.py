@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 
 
@@ -22,7 +23,7 @@ GIT_LOCAL = re.compile(
 )
 
 
-def parts(dest):
+def parts(dest, *, strict=False):
     path = Path(dest)
     data = path.read_bytes()
     head = tail = b""
@@ -49,6 +50,18 @@ def parts(dest):
         if before and not before.endswith(b"\n"):
             break
         data, tail = before, begin + after + tail
+    if strict:
+        # 区画が壊れた場合や末尾に別の設定が続く場合、逆同期や上書きで混ぜない。
+        markers = MARKERS.get(name, ())
+        ambiguous = any(b"# >>> " + m in data or b"# <<< " + m in data for m in markers)
+        if name == ".gitconfig":
+            ambiguous = re.search(rb'(?im)^\s*\[\s*(?:credential\s+"https://(?:gist\.)?github\.com"|author)\s*\]', data)
+        elif name in (".zprofile", ".bash_profile", ".config/fish/config.fish"):
+            ambiguous = ambiguous or b"# End of Docker Desktop section." in data or (
+                b"# The following lines were added by Docker Desktop" in data
+            )
+        if ambiguous:
+            sys.exit(f"実機の追記を分離できないため処理を中止しました: {dest}")
     return head, data, tail
 
 
@@ -62,11 +75,12 @@ def managed_hash(dest, sha256_file):
 
 if __name__ == "__main__":
     action, src, dest = sys.argv[1:]
-    head, body, tail = parts(dest)
+    head, body, tail = parts(dest, strict=True)
     if action == "render":
         source = Path(src).read_bytes()
         if tail and source and not source.endswith(b"\n"):
             sys.exit("追記を残すには管理ファイルの末尾に改行が必要です")
+        os.fchmod(sys.stdout.fileno(), stat.S_IMODE(Path(dest).stat().st_mode))
         sys.stdout.buffer.write(head + source + tail)
     elif action in ("diff", "pull"):
         source = Path(src)
