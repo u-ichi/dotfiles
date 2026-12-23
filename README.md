@@ -49,6 +49,16 @@ cd dotfiles
 ./install.sh --force                # 実機変更や競合があってもリポジトリ側で上書き
 ```
 
+Zsh、Bash、Fish、Git の設定は `./install.sh config fish shell git` で反映する。比較と逆同期では次の追記を除外し、コピーでは実機の追記を残す。
+
+- Docker Desktop が Fish、Bash、ログイン時の Zsh の設定の先頭に追加した PATH
+- agent-host が `~/.zshenv` の末尾に追加した T3 Code telemetry と local-bin PATH
+- Homebrew が `~/.zprofile` の先頭に追加した `brew shellenv`
+- Codex installer が `~/.zprofile` の末尾に追加した PATH
+- `~/.gitconfig` の末尾にある GitHub と Gist の認証ヘルパー、作成者の名前とメールアドレス
+
+適用履歴がない場合も管理部分が一致すれば現在のホームのパスで記録する。管理部分に差分があるときは保護する。初回は `./install.sh diff` で確認し、管理側の内容にそろえるグループだけを指定して反映する。
+
 上書き前のバックアップはコピー先と同じディレクトリには残さず、`~/.local/state/dotfiles/backups/` へ集約する（対象ごとに最新 3 世代を保持）。
 3-way hash 状態は `~/.local/state/dotfiles/applied-hashes.json` に記録する。
 

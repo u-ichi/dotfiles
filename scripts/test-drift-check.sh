@@ -651,6 +651,89 @@ EOF
   pass "install.sh check/doctor/--help と scripts/drift-check-alert.sh の結合検証"
 }
 
+test_host_additions() (
+  export HOME="$WORK_ROOT/additions/home"
+  export DOTFILES_DIR="$WORK_ROOT/additions/repo"
+  export DOTFILES_STATE_DIR="$WORK_ROOT/additions/state"
+  local repo="$DOTFILES_DIR"
+  setup_temp_repo "$repo"
+  mkdir -p "$HOME"
+  cat > "$repo/copy.conf" <<'EOF'
+# @group shell
+zshenv : $HOME/.zshenv
+zprofile : $HOME/.zprofile
+gitconfig : $HOME/.gitconfig
+EOF
+  printf 'export NODE_PATH=before\n' > "$repo/zshenv"
+  cp "$repo/zshenv" "$HOME/.zshenv"
+  cat > "$repo/agent-blocks" <<'EOF'
+# >>> agent-host: T3 Code telemetry >>>
+export T3CODE_TELEMETRY_ENABLED=false
+# <<< agent-host: T3 Code telemetry <<<
+# >>> agent-host: local-bin PATH >>>
+export PATH="$HOME/.local/bin:$PATH"
+# <<< agent-host: local-bin PATH <<<
+EOF
+  cat "$repo/agent-blocks" >> "$HOME/.zshenv"
+  chmod 640 "$HOME/.zshenv"
+  cat > "$repo/docker" <<'EOF'
+# The following lines were added by Docker Desktop to add commands to your PATH.
+export PATH="$PATH:/Users/demo/.docker/bin"
+# End of Docker Desktop section.
+
+EOF
+  printf 'export PATH=/bin\n' > "$repo/zprofile"
+  cat >> "$repo/docker" <<'EOF'
+eval "$(/opt/homebrew/bin/brew shellenv)"
+
+EOF
+  cat > "$repo/codex" <<'EOF'
+# >>> Codex installer >>>
+export PATH="$HOME/.local/bin:$PATH"
+# <<< Codex installer <<<
+EOF
+  cat "$repo/docker" "$repo/zprofile" "$repo/codex" > "$HOME/.zprofile"
+  printf '[init]\n\tdefaultBranch = main\n' > "$repo/gitconfig"
+  printf '[credential "https://github.com"]\n\thelper = demo\n[author]\n\tname = Local\n' > "$repo/local"
+  cat "$repo/gitconfig" "$repo/local" > "$HOME/.gitconfig"
+  bash "$repo/install.sh" config shell >/dev/null
+  echo 'export NODE_PATH=after' > "$repo/zshenv"
+  echo 'export PATH=/usr/bin' > "$repo/zprofile"
+  echo '# updated' >> "$repo/gitconfig"
+  bash "$repo/install.sh" config shell >/dev/null
+  bash "$repo/install.sh" config shell >/dev/null
+  python3 -c 'import os, stat; assert stat.S_IMODE(os.stat(os.path.expanduser("~/.zshenv")).st_mode) == 0o640'
+  cmp "$HOME/.zshenv" <(cat "$repo/zshenv" "$repo/agent-blocks")
+  cmp "$HOME/.zprofile" <(cat "$repo/docker" "$repo/zprofile" "$repo/codex")
+  cmp "$HOME/.gitconfig" <(cat "$repo/gitconfig" "$repo/local")
+  bash -c 'source "$DOTFILES_DIR/lib/copy.sh"; check_copy_files' >/dev/null
+  echo 'export LOCAL=1' >> "$HOME/.zshenv"
+  if bash "$repo/install.sh" config shell >/dev/null 2>&1; then
+    fail "利用者の変更を保護できませんでした"
+  fi
+  sed 's/defaultBranch = main/defaultBranch = demo/' "$HOME/.gitconfig" > "$HOME/edited"
+  mv "$HOME/edited" "$HOME/.gitconfig"
+  bash "$repo/install.sh" pull "$HOME/.gitconfig" >/dev/null
+  grep -q 'defaultBranch = demo' "$repo/gitconfig" || fail "管理部分が逆同期されませんでした"
+  ! grep -q 'helper = demo' "$repo/gitconfig" || fail "Git の追記が逆同期されました"
+  echo '[local]' >> "$HOME/.gitconfig"
+  local file
+  for file in .gitconfig .zshenv; do
+    cp "$HOME/$file" "$repo/$file.before"
+    if bash "$repo/install.sh" pull "$HOME/$file" >/dev/null 2>&1; then
+      fail "追記の後に編集がある $file を逆同期しました"
+    fi
+  done
+  if bash "$repo/install.sh" config shell --force >/dev/null 2>&1; then
+    fail "追記を分離できない設定を強制上書きしました"
+  fi
+  for file in .gitconfig .zshenv; do
+    cmp "$HOME/$file" "$repo/$file.before"
+  done
+)
+
+test_host_additions
+pass "agent-host と Docker Desktop、Git の追記を残し管理部分だけ同期する"
 test_three_way_classification
 test_conflict_protection_and_force
 test_diff_and_pull_reverse_sync
