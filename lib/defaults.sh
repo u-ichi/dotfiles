@@ -18,6 +18,9 @@ SYMBOLIC_HOTKEYS=(
   # macOS 画面共有の RFBEventHelperd は Cmd+Shift+4 を横取りするが Ctrl+Opt+Cmd+4 は横取りしないため、
   # Karabiner の Cmd+Shift+4 -> Ctrl+Opt+Cmd+4 と組み合わせて画面共有中でもローカル取得を維持する
   "31 true 52 21 1835008"
+  # ID 64: Spotlight 検索を表示を Ctrl+Shift+Space（0x60000）へ割当
+  # システム設定は Shift+Space を登録できないため、Karabiner の Shift+Space -> Ctrl+Shift+Space と組み合わせて Shift+Space で開く
+  "64 true 32 49 393216"
 )
 
 SPOTLIGHT_NEVER_INDEX_RELATIVE_PATHS=(
