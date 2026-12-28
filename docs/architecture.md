@@ -226,7 +226,7 @@ MODE を追加・変更する場合、認証情報や手動ログインなど re
 | `pull` | `pull_copy_target <target>` で実機側の変更をリポジトリへ逆同期し `applied-hashes.json` を更新 | 例外（明示逆同期） |
 | `config` | `sync_copy_group <group>` で `copy.conf` の `# @group <name>` 単位を同期（引数省略時はグループ一覧表示） | `all` の `sync_files` に全グループを含む |
 | `brew` | `Brewfile` 登録済みの指定 formula / cask だけを `tap`・`brew trust` 付きで `--no-upgrade` 導入 | `all` の `sync_homebrew` に全体を含む |
-| `sudo` | `run_admin_tasks` で管理者権限が要る cask の導入・更新と `mkcert -install`（システム CA 登録）を実行 | 例外（対話的 `sudo` パスワード必須） |
+| `sudo` | 管理者権限が要る cask を導入・更新する。`mkcert` があれば `mkcert -install` を実行する | 非対話環境では `SUDO_ASKPASS` が必要。管理者権限が要る `./install.sh brew <cask> --force` も同様 |
 | `mise` | `ensure_mise_tools` で `.config/mise/global.toml` と `.config/mise/global.lock` を同期し `mise install [--locked]`・`mise reshim` を実行。`--upgrade` 指定時は `upgrade_mise_tools` で `mise lock --global --bump` → `mise install --locked` → `mise reshim` を実行（`--write-lock` で `.config/mise/global.lock` へ書き戻し可能） | `all` に `ensure_mise_tools` を含む（`--upgrade` は明示更新のみ） |
 | `antigravity` | `Brewfile` の `antigravity-cli` cask を `brew bundle --no-upgrade` で導入し、`u-ichi/gemini-config` (`antigravity/settings.json`) から `~/.gemini/antigravity-cli/settings.json` へ設定を部分マージ | `all` の `sync_homebrew` と `sync_antigravity_settings --allow-skip` に含む |
 | `herdr` | Herdr 本体確認、Herdr 設定ファイルコピー、`Herdrfile` の plugin 同期。同期失敗は専用 mode の終了 code へ反映 | `all` に含む |

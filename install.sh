@@ -31,7 +31,7 @@ INSTALL_MODES=(
   "config:指定グループの設定ファイルのみコピー（引数なしで一覧表示）[group...]"
   "drift-check:読み取り専用の日次ドリフト通知 LaunchAgent を登録"
   "sudo:管理者権限が要る cask と mkcert ローカル CA を導入"
-  "brew:Brewfile 登録済みの formula・cask を個別導入 <pkg>..."
+  "brew:Brewfile 登録済みの formula・cask・mas を個別導入 <pkg>..."
   "antigravity:Antigravity CLI の導入と u-ichi/gemini-config からの設定同期"
   "orca:Orca フォント・設定を同期"
   "edgewise:Edgewise を固定した commit からビルドして署名・導入 (明示導入のみ)"
@@ -245,9 +245,14 @@ sync_homebrew() {
   tap_brewfile_taps "$SCRIPT_DIR/Brewfile"
   local admin_casks=()
   local cask
+  local admin_output
+  if ! admin_output="$(list_admin_casks "$SCRIPT_DIR/Brewfile")"; then
+    echo "エラー: 管理者権限が要る cask の判定に失敗しました" >&2
+    return 1
+  fi
   while IFS= read -r cask; do
     [ -n "$cask" ] && admin_casks+=("$cask")
-  done < <(list_admin_casks "$SCRIPT_DIR/Brewfile")
+  done <<< "$admin_output"
   mkdir -p "$SCRIPT_DIR/tmp"
   local brewfile
   brewfile="$(mktemp "$SCRIPT_DIR/tmp/brew-all.XXXXXX")"
@@ -437,7 +442,7 @@ fi
 # 指定した formula・cask だけを Brewfile から適用する。
 if [ "$MODE" = "brew" ]; then
   if [ "${#MODE_ARGS[@]}" -eq 0 ]; then
-    echo "使い方: $0 brew <Brewfileに登録したformula・cask>..." >&2
+    echo "使い方: $0 brew <Brewfileに登録したformula・cask・masのアプリ名>..." >&2
     exit 1
   fi
   mkdir -p "$SCRIPT_DIR/tmp"
@@ -445,16 +450,22 @@ if [ "$MODE" = "brew" ]; then
   trap 'rm -f "$selected_brewfile"' EXIT
   grep -E '^(cask_args|tap) ' "$SCRIPT_DIR/Brewfile" > "$selected_brewfile" || true
   for package in "${MODE_ARGS[@]}"; do
-    if ! grep -Fx -e "brew '$package'" -e "cask '$package'" "$SCRIPT_DIR/Brewfile" >> "$selected_brewfile"; then
+    # App Store のアプリは mas 行のアプリ名で指定する（例: ./install.sh brew 'Mouse Hider'）
+    if ! grep -Fx -e "brew '$package'" -e "cask '$package'" "$SCRIPT_DIR/Brewfile" >> "$selected_brewfile" &&
+      ! grep -E "^mas '[^']+', id: [0-9]+$" "$SCRIPT_DIR/Brewfile" | grep -F "mas '$package', id: " >> "$selected_brewfile"; then
       echo "エラー: Brewfile に $package が登録されていません" >&2
       exit 1
     fi
   done
   if command -v brew &>/dev/null && command -v jq &>/dev/null; then
     brew_admin_casks=()
+    if ! brew_admin_output="$(list_admin_casks "$selected_brewfile")"; then
+      echo "エラー: 管理者権限が要る cask の判定に失敗しました" >&2
+      exit 1
+    fi
     while IFS= read -r cask; do
       [ -n "$cask" ] && brew_admin_casks+=("$cask")
-    done < <(list_admin_casks "$selected_brewfile")
+    done <<< "$brew_admin_output"
     if [ "${#brew_admin_casks[@]}" -gt 0 ]; then
       if [ "$DOTFILES_FORCE" != "1" ]; then
         echo "エラー: 管理者権限が要る cask が含まれています: ${brew_admin_casks[*]}" >&2
@@ -462,15 +473,16 @@ if [ "$MODE" = "brew" ]; then
         exit 1
       fi
       echo "警告:   管理者権限が要る cask を --force で続行します: ${brew_admin_casks[*]}" >&2
+      ensure_sudo_askpass
     fi
   fi
   trust_brewfile_formulas "$selected_brewfile"
   trust_brewfile_casks "$selected_brewfile"
-  brew bundle --file="$selected_brewfile" --no-upgrade
+  brew bundle --file="$selected_brewfile" --no-upgrade </dev/null
   exit 0
 fi
 
-# 管理者権限が要る導入だけを実行する（パスワードは最初の 1 回だけ求める）
+# 管理者権限が要る導入だけを実行する
 if [ "$MODE" = "sudo" ]; then
   ensure_mise_runtime_path
   run_admin_tasks "$SCRIPT_DIR/Brewfile"

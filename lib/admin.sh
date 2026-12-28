@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 管理者権限 (sudo) が要る導入処理
-# 引数なしの install.sh では実行せず、パスワードを入力できる時に ./install.sh sudo で実行する。
+# 引数なしの install.sh では実行せず、./install.sh sudo で実行する。
 
 # Brewfile の tap を登録する（未登録の tap の cask は brew info で引けないため）
 tap_brewfile_taps() {
@@ -33,7 +33,9 @@ list_admin_casks() {
   done < <(sed -n "s/^cask '\([^']*\)'$/\1/p" "$brewfile")
   [ "${#casks[@]}" -eq 0 ] && return 0
   # インストーラ形式・sudo 明示は置き先を空で、それ以外は対象パスを 1 行ずつ「cask<TAB>パス」で出す
-  brew info --cask --json=v2 "${casks[@]}" \
+  local cask_info
+  cask_info="$(brew info --cask --json=v2 "${casks[@]}")" || return 1
+  printf '%s\n' "$cask_info" \
     | jq -r '.casks[] | .full_token as $token
         | if ([.artifacts[] | objects | keys[]] | any(. == "pkg" or . == "installer")) then "\($token)\t"
           elif ([.artifacts[] | objects | .uninstall? // [] | .. | objects | select(.sudo? == true)] | length > 0) then "\($token)\t"
@@ -64,7 +66,7 @@ write_brewfile_without_casks() {
   if [ "${#patterns[@]}" -eq 0 ]; then
     cp "$brewfile" "$dest"
   else
-    grep -v -Fx "${patterns[@]}" "$brewfile" > "$dest"
+    grep -v -Fx "${patterns[@]}" "$brewfile" > "$dest" || [ "$?" -eq 1 ]
   fi
 }
 
@@ -111,17 +113,26 @@ report_admin_cask_status() {
 
   local casks=()
   local cask
+  local admin_output
   if [ "$#" -eq 0 ]; then
     local default_brewfile="${DOTFILES_DIR:-${SCRIPT_DIR:-}}/Brewfile"
     if [ -f "$default_brewfile" ]; then
+      if ! admin_output="$(list_admin_casks "$default_brewfile")"; then
+        echo "エラー:   管理者権限が要る cask の判定に失敗しました" >&2
+        return 1
+      fi
       while IFS= read -r cask; do
         [ -n "$cask" ] && casks+=("$cask")
-      done < <(list_admin_casks "$default_brewfile")
+      done <<< "$admin_output"
     fi
   elif [ "$#" -eq 1 ] && [ -f "$1" ]; then
+    if ! admin_output="$(list_admin_casks "$1")"; then
+      echo "エラー:   管理者権限が要る cask の判定に失敗しました" >&2
+      return 1
+    fi
     while IFS= read -r cask; do
       [ -n "$cask" ] && casks+=("$cask")
-    done < <(list_admin_casks "$1")
+    done <<< "$admin_output"
   else
     casks=("$@")
   fi
@@ -158,7 +169,7 @@ report_admin_cask_status() {
   if [ "${#outdated[@]}" -gt 0 ]; then
     echo "更新あり: 管理者権限が要る cask: ${outdated[*]}"
   fi
-  echo "          パスワードを入力できる時に ./install.sh sudo で導入・更新する"
+  echo "          ./install.sh sudo で導入・更新する"
 
   if [ "$check_mode" -eq 1 ]; then
     return 1
@@ -171,36 +182,81 @@ mkcert_ca_installed() {
   security find-certificate -c "mkcert" /Library/Keychains/System.keychain &>/dev/null
 }
 
-# 管理者権限が要る処理をまとめて実行する。パスワードは最初の 1 回だけ求める。
+ensure_sudo_askpass() {
+  if [ -z "${SUDO_ASKPASS:-}" ]; then
+    unset SUDO_ASKPASS
+    if ! (: <>/dev/tty) 2>/dev/null; then
+      echo "非対話環境で管理者権限が要る処理を実行するには SUDO_ASKPASS を設定してください" >&2
+      return 1
+    fi
+    return 0
+  fi
+  if [ ! -f "$SUDO_ASKPASS" ] || [ ! -x "$SUDO_ASKPASS" ]; then
+    echo "エラー: SUDO_ASKPASS に実行可能なファイルを指定してください" >&2
+    return 1
+  fi
+  export SUDO_ASKPASS
+  if ! sudo -A -v </dev/null; then
+    echo "エラー: SUDO_ASKPASS を使った sudo の認証に失敗しました" >&2
+    return 1
+  fi
+}
+
+run_mkcert_install() {
+  if [ -z "${SUDO_ASKPASS:-}" ]; then
+    mkcert -install
+    return $?
+  fi
+  local real_sudo shim_dir rc=0
+  real_sudo="$(command -v sudo)" || return 1
+  shim_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-sudo-shim.XXXXXX")"
+  chmod 700 "$shim_dir"
+  printf '#!/bin/sh\nexec "%s" -A "$@"\n' "$real_sudo" > "$shim_dir/sudo"
+  chmod 700 "$shim_dir/sudo"
+  PATH="$shim_dir:$PATH" mkcert -install </dev/null || rc=$?
+  rm -rf "$shim_dir"
+  return "$rc"
+}
+
+# 管理者権限が要る処理をまとめて実行する。
 run_admin_tasks() {
   local brewfile="$1"
 
   echo "--- 管理者権限が要る導入 ---"
-  sudo -v
-  # 実行中は sudo の認証を延長し、途中でパスワードを再び求めないようにする
-  while sudo -n true 2>/dev/null; do sleep 50; done &
-  local keepalive=$!
-  # shellcheck disable=SC2064 # keepalive の PID を trap 設定時に確定させる
-  trap "kill $keepalive 2>/dev/null || true" EXIT
+  ensure_sudo_askpass || return 1
 
   tap_brewfile_taps "$brewfile"
   local casks=()
   local cask
+  local admin_output
+  if ! admin_output="$(list_admin_casks "$brewfile")"; then
+    echo "エラー: 管理者権限が要る cask の判定に失敗しました" >&2
+    return 1
+  fi
   while IFS= read -r cask; do
-    casks+=("$cask")
-  done < <(list_admin_casks "$brewfile")
+    [ -n "$cask" ] && casks+=("$cask")
+  done <<< "$admin_output"
 
   if [ "${#casks[@]}" -gt 0 ]; then
     echo "対象:     ${casks[*]}"
     mkdir -p "$SCRIPT_DIR/tmp"
-    local admin_brewfile
+    local admin_brewfile bundle_rc=0
     admin_brewfile="$(mktemp "$SCRIPT_DIR/tmp/brew-admin.XXXXXX")"
-    write_brewfile_with_casks "$brewfile" "$admin_brewfile" "${casks[@]}"
-    brew bundle --file="$admin_brewfile"
+    if ! write_brewfile_with_casks "$brewfile" "$admin_brewfile" "${casks[@]}"; then
+      rm -f "$admin_brewfile"
+      return 1
+    fi
+    brew bundle --file="$admin_brewfile" </dev/null || bundle_rc=$?
     rm -f "$admin_brewfile"
+    [ "$bundle_rc" -eq 0 ] || return "$bundle_rc"
   fi
 
   echo "--- mkcert ローカル CA ---"
-  mkcert -install
+  if command -v mkcert &>/dev/null; then
+    ensure_sudo_askpass || return 1
+    run_mkcert_install || return 1
+  else
+    echo "スキップ: mkcert が未導入のためローカル CA を登録しません"
+  fi
   echo ""
 }
