@@ -27,8 +27,9 @@ allowed-tools: Bash(brew *) Bash(npm *) Bash(fisher *) Bash(fish *) Bash(mise *)
 | 種別 | 管理ファイル | 形式 | 適用方法 |
 |---|---|---|---|
 | mise グローバル CLI / 言語ランタイム | `.config/mise/global.toml` + `.config/mise/global.lock` | `[tools]` に `<tool> = "<version>"` または `"<backend>:<pkg>" = ...`（Node.js / Python / Java / Rust / Zig / Bun / Terraform / tflint / uv / pnpm / gh / gws / cass / mkcert 等） | `./install.sh mise`（ロック同期）または `./install.sh mise --upgrade --write-lock`（新規追加・版上げ後にロック更新と書き戻し） |
-| Homebrew 起動基盤・OS 依存 CLI（最小 16 formula） | `Brewfile` | `brew '<name>'`（シェル起動基盤・OS 依存ネイティブツール・C ライブラリ・`mise` 本体のみ） | `./install.sh brew <name>` または `./install.sh` |
-| Homebrew cask (GUI アプリ・フォント等 47 cask) | `Brewfile` | `cask '<name>'` / `cask 'font-<name>'` | `./install.sh brew <name>` または `./install.sh`（管理者権限が要る cask は `./install.sh sudo`） |
+| Homebrew 起動基盤・OS 依存 CLI（最小 17 formula） | `Brewfile` | `brew '<name>'`（シェル起動基盤・OS 依存ネイティブツール・C ライブラリ・`mise` 本体のみ） | `./install.sh brew <name>` または `./install.sh` |
+| Homebrew cask (GUI アプリ・フォント等 31 cask) | `Brewfile` | `cask '<name>'` / `cask 'font-<name>'` | `./install.sh brew <name>` または `./install.sh`（管理者権限が要る cask は `./install.sh sudo`） |
+| App Store のアプリ | `Brewfile` | `mas '<アプリ名>', id: <App Store ID>`（`# === App Store ===` の節。App Store にサインインしておく） | `./install.sh brew '<アプリ名>'` または `./install.sh` |
 | Homebrew 非公式 tap (個人 tap cask 等) | `Brewfile`（個人 tap は `projects/homebrew-tap/Casks/<name>.rb` も管理） | `tap '<owner>/<tap>'` + `cask '<owner>/<tap>/<name>'` | tap へ push → `./install.sh brew <owner>/<tap>/<name>` または `./install.sh`（`brew trust` を自動実行） |
 | Antigravity CLI | `Brewfile` | `cask 'antigravity-cli'` | `./install.sh antigravity` または `./install.sh`（設定は別リポジトリ `https://github.com/u-ichi/gemini-config` で管理） |
 | npm グローバル（単一 prefix 共有） | `Npmfile` | 1行1パッケージ名（`.config/npm/npmrc` の固定 `prefix` `~/.local/share/npm-global` へ導入） | `./install.sh npm`（Playwright Chromium も含める場合は `./install.sh playwright`） |
@@ -45,7 +46,7 @@ allowed-tools: Bash(brew *) Bash(npm *) Bash(fisher *) Bash(fish *) Bash(mise *)
 1. **明示的に指定がある場合**: そのまま従う（「mise で」「brew で」「npm で」「Pythonfile に」「VS Code 拡張で」等）
 2. **ツール名のみの場合**: 以下の順で判定する
    - 開発・インフラ系 CLI ツール、言語ランタイム（Node.js / Python / Java / Rust / Zig / Bun / Terraform / tflint / uv / pnpm / gh / gws / cass / mkcert 等）、またはプロジェクトの `.node-version` / `.nvmrc` / `.terraform-version` 向けの版追加 → `mise registry` / `mise ls-remote` で確認し **`.config/mise/global.toml`** に追加
-   - シェル起動基盤・OS 依存のネイティブ CLI・C ライブラリ（`bash`, `fish`, `git`, `tmux`, `ffmpeg`, `sqlite`, `mise` 本体等）、または macOS GUI アプリ・フォント → `brew info <name>` で存在確認し **`Brewfile`** に追加（`Brewfile` は最小限の OS/システム系 formula 16 件と macOS GUI アプリ・フォント・cask 47 件に絞る）
+   - シェル起動基盤・OS 依存のネイティブ CLI・C ライブラリ（`bash`, `fish`, `git`, `tmux`, `ffmpeg`, `sqlite`, `mise` 本体等）、または macOS GUI アプリ・フォント → `brew info <name>` で存在確認し **`Brewfile`** に追加（`Brewfile` は最小限の OS/システム系 formula 17 件と macOS GUI アプリ・フォント・cask 31 件に絞る）
    - Homebrew 公式に無く、GitHub Release で `.dmg` / `.app.tar.gz` を配布する macOS アプリ → **非公式 tap 経路**（後述「Homebrew 公式に無い macOS アプリ」節）
    - Node.js の版切替を跨いで単一 `prefix`（`~/.local/share/npm-global`）と `NODE_PATH` から参照するグローバルライブラリ・CLI（`playwright`, `exceljs`, `pptxgenjs`, `@colbymchenry/codegraph` 等） → **`Npmfile`**（単発で動かす独立 CLI は `mise` の `"npm:<pkg>"` バックエンドも検討）
    - 素の `python3`（`mise` で固定した系列）から import するローカル自動化ライブラリ → **`Pythonfile`**
@@ -105,7 +106,7 @@ CLI ツールと言語ランタイムは `.config/mise/global.toml`（コピー�
 
 #### `Brewfile` のセクション
 
-`Brewfile` は最小限の OS・システム系 formula（16 件）と macOS GUI アプリ・フォント・cask（47 件、`antigravity-cli` を含む）に絞る。開発系 CLI ツールや言語ランタイムは追加せず `.config/mise/global.toml` へ配置する。
+`Brewfile` は最小限の OS・システム系 formula（17 件）と macOS GUI アプリ・フォント・cask（31 件、`antigravity-cli` を含む）に絞る。開発系 CLI ツールや言語ランタイムは追加せず `.config/mise/global.toml` へ配置する。
 
 | パッケージの用途 | セクション |
 |---|---|
@@ -117,6 +118,7 @@ CLI ツールと言語ランタイムは `.config/mise/global.toml`（コピー�
 | GUI: 生産性 | `# === GUI: 生産性 ===` |
 | GUI: システム・ユーティリティ | `# === GUI: システム・ユーティリティ ===` |
 | GUI: その他 | `# === GUI: その他 ===` |
+| App Store のアプリ（`mas` 行） | `# === App Store ===` |
 | フォント | `# === フォント ===` |
 
 セクション内はアルファベット順を維持し、`brew` (CLI) と `cask` (GUI) を分けて記述する。
@@ -197,7 +199,9 @@ Edit ツールで管理ファイルにパッケージを追加する（新規フ
 
 `pkg` / `installer` 形式や書き込み権限が必要な配置先（例: `/usr/local/bin` を含む Docker Desktop 等）を持つ cask は、通常の `./install.sh` では自動分離してスキップされる。`./install.sh brew <cask>` でも既定ではエラーとなり `./install.sh sudo` を案内する（単体で強制続行する場合のみ `--force`）。
 
-パスワードを入力できる状態で以下を実行する（`sudo` 認証は最初の 1 回のみ、管理者権限 cask の導入・更新と `mkcert -install` を実行）:
+非対話環境で `./install.sh sudo` または `./install.sh brew <cask> --force` を実行するときは、`SUDO_ASKPASS` に sudo が呼び出すプログラムのパスを設定する。対話端末で未設定なら sudo が必要に応じてパスワードを求める。
+
+管理者権限が要る cask をまとめて導入・更新する。`mkcert` があれば続けて `mkcert -install` を実行する。
 
 ```bash
 ./install.sh sudo
