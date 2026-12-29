@@ -31,6 +31,12 @@ PY
   fi
 }
 
+docker_maintenance_uses_hermes() {
+  local hosts="$HOME/agent/projects/agent-host/references/hosts.tsv"
+  [ -f "$hosts" ] || return 1
+  awk -F '\t' -v host="$(hostname -s)" '$1 == host && $2 == "yes" { found = 1 } END { exit !found }' "$hosts"
+}
+
 install_docker_disk_maintenance() {
   local script_dest="$HOME/.local/bin/docker-disk-maintenance"
   local plist_src="$DOTFILES_DIR/.config/launchd/com.u-kt.docker-disk-maintenance.plist"
@@ -40,6 +46,17 @@ install_docker_disk_maintenance() {
 
   copy_item "scripts/docker-disk-maintenance.sh" "$script_dest"
   chmod 755 "$script_dest"
+
+  if docker_maintenance_uses_hermes; then
+    [ -f "$plist_dest" ] || return 0
+    if ! launchctl bootout "gui/$(id -u)" "$plist_dest" 2>/dev/null && launchctl print "$service" &>/dev/null; then
+      echo "エラー:   $service の登録を解除できませんでした" >&2
+      return 1
+    fi
+    rm "$plist_dest"
+    echo "削除:     $plist_dest (Hermes の cron から起動)"
+    return 0
+  fi
 
   mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs/dotfiles"
 
@@ -115,8 +132,13 @@ check_docker_settings() {
     echo "済み:     $script_dest"
   fi
 
-  # 3. LaunchAgent plist（テンプレート展開結果との一致確認）
-  if [ ! -f "$plist_dest" ]; then
+  # 3. LaunchAgent plist
+  if docker_maintenance_uses_hermes; then
+    if [ -f "$plist_dest" ]; then
+      echo "差分:     $plist_dest (Hermes の cron から起動するため不要)"
+      drifted=1
+    fi
+  elif [ ! -f "$plist_dest" ]; then
     echo "欠落:     $plist_dest"
     drifted=1
   else
