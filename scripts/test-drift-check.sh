@@ -651,6 +651,8 @@ EOF
   pass "install.sh check/doctor/--help と scripts/drift-check-alert.sh の結合検証"
 }
 
+# サブシェルの関数ごとに HOME などを切り替えるため、変更が外に残らない警告を止める。
+# shellcheck disable=SC2030,SC2031
 test_host_additions() (
   export HOME="$WORK_ROOT/additions/home"
   export DOTFILES_DIR="$WORK_ROOT/additions/repo"
@@ -732,6 +734,72 @@ EOF
   done
 )
 
+# サブシェルの関数ごとに HOME などを切り替えるため、変更が外に残らない警告を止める。
+# shellcheck disable=SC2030,SC2031
+test_docker_disk_maintenance() (
+  export HOME="$WORK_ROOT/docker"
+  export DOTFILES_DIR="$ROOT"
+  export DOTFILES_STATE_DIR="$HOME/state"
+  unset DOTFILES_LOCAL_BIN_DIR DOTFILES_LAUNCHAGENTS_DIR
+  local hosts="$HOME/agent/projects/agent-host/references/hosts.tsv"
+  local settings="$HOME/Library/Group Containers/group.com.docker/settings-store.json"
+  local script="$HOME/.local/bin/docker-disk-maintenance"
+  local plist="$HOME/Library/LaunchAgents/com.u-kt.docker-disk-maintenance.plist"
+  local host=worker out rc=0
+  mkdir -p "$(dirname "$settings")" "$(dirname "$hosts")"
+  printf '{"AutoStart":true}\n' > "$settings"
+
+  hostname() { [ "$1" = -s ] && echo "$host"; }
+  launchctl() { echo "$*" >> "$HOME/launchctl.log"; }
+  source "$ROOT/lib/copy.sh"
+  source "$ROOT/lib/docker.sh"
+
+  install_docker_disk_maintenance >/dev/null
+  grep -Fxq "bootstrap gui/$(id -u) $plist" "$HOME/launchctl.log" || fail "hosts.tsv がない Mac で LaunchAgent を登録しませんでした"
+  check_docker_settings >/dev/null
+
+  printf 'host\tagents\troles\nworker\tyes\t-\nclient\tno\t-\n' > "$hosts"
+  : > "$HOME/launchctl.log"
+  out="$(check_docker_settings)" || rc=$?
+  [ "$rc" -eq 1 ] && [ -f "$plist" ] || fail "実行ホストに残った plist を読み取り専用で検出できませんでした"
+  assert_contains "$out" "$plist"
+  rm "$script"
+  out="$(install_docker_disk_maintenance)"
+  assert_contains "$out" "削除:     $plist"
+  [ "$(<"$HOME/launchctl.log")" = "bootout gui/$(id -u) $plist" ] || fail "実行ホストでは LaunchAgent の解除だけを行います"
+  cmp "$ROOT/scripts/docker-disk-maintenance.sh" "$script"
+  [ ! -e "$plist" ] || fail "実行ホストに plist が残っています"
+  check_docker_settings >/dev/null
+
+  : > "$HOME/launchctl.log"
+  install_docker_disk_maintenance >/dev/null
+  [ ! -s "$HOME/launchctl.log" ] && [ ! -e "$plist" ] || fail "実行ホストで LaunchAgent を再登録しました"
+
+  host=client
+  install_docker_disk_maintenance >/dev/null
+  grep -Fxq "bootstrap gui/$(id -u) $plist" "$HOME/launchctl.log" || fail "agents=no で LaunchAgent を登録しませんでした"
+  check_docker_settings >/dev/null
+)
+
+# サブシェルの関数ごとに HOME などを切り替えるため、変更が外に残らない警告を止める。
+# shellcheck disable=SC2030,SC2031
+test_docker_without_cli() (
+  export HOME="$WORK_ROOT/no-docker"
+  export DOTFILES_DOCKER_LOG_DIR="$HOME/logs"
+  mkdir -p "$HOME"
+  local out
+  # Docker.app 内の CLI が見つかる Mac でも未導入の状態を再現する。
+  out="$(bash -c '
+    command() { [ "$*" != "-v docker" ] && builtin command "$@"; }
+    source "$1" --force
+  ' _ "$ROOT/scripts/docker-disk-maintenance.sh")" || fail "docker がないときに --force が失敗しました"
+  assert_contains "$out" "docker コマンドが見つからないため prune をスキップ"
+)
+
+test_docker_disk_maintenance
+pass "Docker の LaunchAgent を実行ホストでは解除し、ほかの Mac では登録する"
+test_docker_without_cli
+pass "docker がないときは prune をスキップして正常終了する"
 test_host_additions
 pass "agent-host と Docker Desktop、Git の追記を残し管理部分だけ同期する"
 test_three_way_classification

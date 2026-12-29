@@ -132,7 +132,7 @@ fi
 
 if ! command -v docker >/dev/null 2>&1; then
   log "docker コマンドが見つからないため prune をスキップ"
-  exit 1
+  exit 0
 fi
 
 if ! docker_ready; then

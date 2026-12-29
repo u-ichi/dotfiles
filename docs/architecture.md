@@ -36,7 +36,7 @@
 │   ├── backlog.sh                              #   Backlog.md の公式 / managed patch ビルド
 │   ├── copy.sh                                 #   3-way hash 同期・集中バックアップ・diff / pull / group 同期
 │   ├── defaults.sh                             #   macOS defaults / Spotlight 除外の適用と読み取り検査
-│   ├── docker.sh                               #   Docker Desktop 自動起動・ディスク保守 LaunchAgent の同期と検査
+│   ├── docker.sh                               #   Docker Desktop の自動起動とホスト別のディスク整理の設定・検査
 │   ├── doctor.sh                               #   読み取り専用の総合 drift / hygiene 診断 (`check` / `doctor`)
 │   ├── edgewise.sh                             #   Edgewise の固定 commit ビルド・自己署名・導入と検査
 │   ├── herdr.sh                                #   Herdr 本体確認・設定同期・plugin 同期
@@ -154,7 +154,7 @@
 | `lib/antigravity.sh` | `Brewfile` から `antigravity-cli` cask を導入し、`u-ichi/gemini-config` (`antigravity/settings.json`) を `~/.local/share/dotfiles/gemini-config` へ同期したうえで `~/.gemini/antigravity-cli/settings.json` へ部分マージ（3-way 権限集合差分と読み戻し検証付き）および読み取り専用検査を行う |
 | `lib/herdr.sh` | Herdr 本体の存在確認、Herdrfile の plugin 同期、Herdr 専用 mode の設定コピーを行う。版不一致は非破壊の警告として扱い、`all` では後続の dotfiles 同期を継続する |
 | `lib/edgewise.sh` | `Edgewisefile` の commit を `~/.local/share/dotfiles/edgewise` に取得してビルドし、ログインキーチェーンの自己署名証明書 `dotfiles Edgewise Local Signing`（無ければ作成）で署名し直して `/Applications/Edgewise.app` と入れ替える。署名の要件が bundle ID と証明書で決まるため、更新しても「入力監視」と「アクセシビリティ」の許可が残る。`check_edgewise` は記録した commit と署名を読み取り専用で検査する |
-| `scripts/docker-disk-maintenance.sh` | Docker Desktop の `Docker.raw` とホスト空き容量を確認し、古い build cache と未使用 image / stopped container / unused network と、どのコンテナにも付いていない無名の volume を削除し、空いた分を `fstrim` で macOS に返す。名前付きの volume は削除しない |
+| `scripts/docker-disk-maintenance.sh` | Docker Desktop の `Docker.raw` とホスト空き容量を確認し、古い build cache と未使用 image / stopped container / unused network と、どのコンテナにも付いていない無名の volume を削除し、空いた分を `fstrim` で macOS に返す。名前付きの volume は削除しない。`docker` コマンドがないときや Docker daemon が応答しないときは `prune` をスキップして正常終了する |
 | `scripts/cleanup-local-disk.sh` | Codex Crashpad dump、crude-morning-report の SQLite backup、aws-cliniconnect-terraform の `.terraform` cache、Homebrew cache を整理する。`WORKSPACE_ROOT` は既定で `$HOME/agent`（`--workspace-root` または `DOTFILES_CLEANUP_WORKSPACE_ROOT` / `DOTFILES_WORKSPACE_ROOT` で上書き可能、`""` と `/` は拒否）とし、存在しないプロジェクトディレクトリはエラーにせずスキップする。既定は dry-run、日次メンテナンスでは `--apply` で実行する |
 | `scripts/daily-maintenance.sh` | dotfiles worktree が clean の場合に `git pull --ff-only` と `./install.sh` を実行し、その後 `cleanup-local-disk.sh --apply`、Codex 要約、Slack 投稿を行う |
 | `scripts/drift-check-alert.sh` | `./install.sh check --summary` を読み取り専用で実行し、差分なしなら無出力で終了する。差分や警告があり `~/.config/dotfiles-maintenance/env` に `SLACK_WEBHOOK_URL` がある場合のみ要約を Slack へ通知する |
@@ -240,7 +240,7 @@ MODE を追加・変更する場合、認証情報や手動ログインなど re
 | `fish` | Fish 設定ファイルをコピーし、Fisher を導入または `fisher update` で `fish_plugins` を復元 | `all` に含む |
 | `karabiner` | `.config/karabiner` を `~/.config/karabiner` へコピーし、差分があれば Karabiner の console user server（v17+ / 旧版両対応）を再起動 | `all` に含む |
 | `defaults` | `lib/defaults.sh` の macOS `defaults` と `com.apple.symbolichotkeys`（ID 30/31）を冪等適用し、変更時は `activateSettings -u` で即時反映 | `all` に含む |
-| `docker` | Docker Desktop AutoStart を有効化し、`docker-disk-maintenance` と LaunchAgent を同期 | `all` に含む |
+| `docker` | Docker Desktop AutoStart を有効化し、`~/.local/bin/docker-disk-maintenance` をコピーする。`~/agent/projects/agent-host/references/hosts.tsv` で `hostname -s` に一致する行が `agents=yes` なら LaunchAgent の登録を解除し、plist を削除する。実行ホストでは agent-host1 の Hermes の cron が毎日 10:20 に `--force` で起動する。それ以外の Mac では `hosts.tsv` がない場合も LaunchAgent を登録する。`check` は実行ホストに plist が残っていれば差分を報告する | `all` に含む |
 | `maintenance` | `dotfiles-daily-maintenance` / `dotfiles-cleanup-local-disk` の配置、`~/.config/dotfiles-maintenance/env` テンプレート作成、日次 LaunchAgent 登録 | 例外（日次自動更新を停止中のため明示登録のみ） |
 | `drift-check` | `scripts/drift-check-alert.sh` と `com.u-kt.dotfiles-drift-check.plist` を配置し、読み取り専用の定期 drift 通知 LaunchAgent を登録 | 例外（定期通知の有効化は明示選択） |
 | `spotlight` | (1) `scripts/disable-spotlight-indexing.sh` を `$HOME/.local/bin/disable-spotlight-indexing` へコピー（索引停止の `apply` は配布のみで暗黙実行しない）(2) Google Drive 内の `Obsidian/u1memo` を検出し、`.git` / `.obsidian` / `Daily/attachments` に `.metadata_never_index` を冪等配置 | `all` に含む |
